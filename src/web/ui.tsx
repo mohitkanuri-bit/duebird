@@ -125,6 +125,11 @@ export function Toasts() {
   );
 }
 
+/** A finger, not a mouse. Decides which instructions make sense. */
+export const TOUCH = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+/** iPhone and iPad. An iPad calls itself a Mac, but no Mac has a touch screen. */
+export const APPLE_TOUCH = TOUCH && /iPhone|iPad|Macintosh/.test(navigator.userAgent);
+
 export async function copy(text: string, said: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);

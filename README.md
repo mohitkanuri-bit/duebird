@@ -48,7 +48,7 @@ No sign-in and no approval from your school. Google blocks apps like this from s
 
 | From                                              | How                                                                          |
 | ------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Google Classroom                                  | Select all, copy, paste. Or click the Duebird button in your bookmarks bar   |
+| Google Classroom                                  | Select all, copy, one tap to paste. Or the Duebird button in your bookmarks  |
 | Infinite Campus                                   | Open your own assignment data page (the app gives you the link), copy, paste |
 | Canvas, Moodle, Schoology, Brightspace, ManageBac | Open their calendar file (.ics)                                              |
 | A classmate, a message, a whiteboard              | A class link, pasted text, or one typed line                                 |

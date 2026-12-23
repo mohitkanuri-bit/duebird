@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { estimate } from '../core/estimate.ts';
 import { finePrint, sayUnits } from '../core/fineprint.ts';
 import { ingest } from '../core/ingest.ts';
@@ -9,7 +9,7 @@ import { startSample, update } from './db.ts';
 import { Restore } from './me.tsx';
 import { sampleState } from './sample.ts';
 import { Sky } from './sky.tsx';
-import { focusTop, PREVIEW } from './ui.tsx';
+import { focusTop, PREVIEW, TOUCH } from './ui.tsx';
 
 const EXAMPLES = [
   'chem p. 214 #1-29 odd due tomorrow',
@@ -28,6 +28,12 @@ export function Welcome({ state, now }: { state: State; now: Wall }) {
   const trial = s ? ingest(state, [s], now).state : null;
   const view = trial ? viewAll(trial, now)[0] : undefined;
   const minutes = view && trial ? estimate(view, trial).left : 0;
+  const form = useRef<HTMLFormElement>(null);
+  const showing = Boolean(s);
+  useEffect(() => {
+    // On a phone the keyboard covers the lower half, and with it the answer.
+    if (showing && TOUCH) form.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }, [showing]);
   const add = () => {
     if (page?.sightings.length) update((x) => ingest(x, page.sightings, now).state);
     focusTop();
@@ -51,6 +57,7 @@ export function Welcome({ state, now }: { state: State; now: Wall }) {
       <main class="paper">
         <form
           class="first"
+          ref={form}
           onSubmit={(e) => {
             e.preventDefault();
             add();

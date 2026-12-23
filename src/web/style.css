@@ -556,6 +556,9 @@ textarea {
 .big + .actions {
   margin-top: 0.9rem;
 }
+.first {
+  scroll-margin-top: 1rem;
+}
 .tries {
   margin-top: 0.75rem;
   color: var(--mid);
@@ -656,6 +659,11 @@ details summary {
   cursor: pointer;
   font-weight: 560;
   padding: 0.6rem 0;
+}
+details summary .read {
+  float: right;
+  font-weight: 400;
+  color: var(--mid);
 }
 .guides details {
   border-bottom: 1px solid var(--soft);

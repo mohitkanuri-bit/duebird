@@ -57,22 +57,23 @@ npm run dev
 
 Every number comes from a command I ran on the version in `main`.
 
-| Check                                          | Command                                        | Result                                                            |
-| ---------------------------------------------- | ---------------------------------------------- | ----------------------------------------------------------------- |
-| Unit tests                                     | `npm test`                                     | 254 passed                                                        |
-| Browser tests, phone and laptop size           | `npm run e2e`                                  | 45 passed, 1 skipped (the AI connection runs on laptop size only) |
-| Types and lint                                 | `npm run types`, `npm run lint`                | no errors                                                         |
-| Simulated evenings, inside `npm test`          | 300 made-up students, 12 evenings each         | 3,600 evenings, 0 false "clear"                                   |
-| The second reviewer's own simulation           | 2,100 students, 12 evenings each               | 32 false "clear" before the fixes, 0 after                        |
-| Fresh copy, following only the README          | clone, install, `npm run dev`, open the sample | works, no errors on the page                                      |
-| Connector with the official MCP client library | list the tools, call them                      | works                                                             |
-| Secrets and personal data                      | `python3 scripts/scan_secrets.py`              | clean                                                             |
+| Check                                          | Command                                        | Result                                                         |
+| ---------------------------------------------- | ---------------------------------------------- | -------------------------------------------------------------- |
+| Unit tests                                     | `npm test`                                     | 254 passed                                                     |
+| Browser tests, phone and laptop size           | `npm run e2e`                                  | 52 passed, 2 skipped (one is for laptops only, one for phones) |
+| Types and lint                                 | `npm run types`, `npm run lint`                | no errors                                                      |
+| Simulated evenings, inside `npm test`          | 300 made-up students, 12 evenings each         | 3,600 evenings, 0 false "clear"                                |
+| The second reviewer's own simulation           | 2,100 students, 12 evenings each               | 32 false "clear" before the fixes, 0 after                     |
+| Fresh copy, following only the README          | clone, install, `npm run dev`, open the sample | works, no errors on the page                                   |
+| Connector with the official MCP client library | list the tools, call them                      | works                                                          |
+| Secrets and personal data                      | `python3 scripts/scan_secrets.py`              | clean                                                          |
 
 Separate reviewers attacked the finished app twice and found 54 problems, 18 of them critical. The usual one was saying "clear" too early. 53 are fixed; the last is the email address in section 3.
 
 ## 6. What is not proven
 
 - **Never tried on a real signed-in Classroom or Infinite Campus page.** I built the readers from public descriptions and made-up examples. This is the biggest risk, and you are the best first tester.
+- The steps for copying a page on an iPhone or Android phone were not tried on a real phone.
 - Not tried in Safari, Firefox or a real calendar app. The AI connector was tested with the official MCP client library, not yet inside a real AI app.
 - The links to learning sites were not clicked one by one.
 - I found no other tool that compares the two systems like this. That isn't proof that none exists.

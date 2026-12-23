@@ -109,10 +109,17 @@ test('a pasted Classroom page becomes the list, and counts as checked only when 
   await expect(h1(page)).toHaveText("You're clear.");
 });
 
-test('the button reads a school page, frames included', async ({ page, context }) => {
+test('the button reads a school page, frames included', async ({ page, context }, info) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/#add');
-  await page.getByText('One click on a laptop').click();
-  const link = await page.locator('a.grab').getAttribute('href');
+  await page.getByText('the Duebird button').first().click();
+  // A phone has no bar to drag to, so there the address is copied.
+  await page.getByRole('button', { name: "Copy the button's address" }).click();
+  await expect(page.getByText(/^Copied/)).toBeVisible();
+  const link =
+    info.project.name === 'phone'
+      ? await page.evaluate(() => navigator.clipboard.readText())
+      : await page.locator('a.grab').getAttribute('href');
   const js = decodeURIComponent((link ?? '').replace('javascript:', ''));
   const rows = TODO.split('\n')
     .map((l) => `<div>${l}</div>`)
