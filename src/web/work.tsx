@@ -6,13 +6,20 @@ import { appUrl } from './grab.ts';
 import { ItemSheet } from './item.tsx';
 import { copy, PREVIEW } from './ui.tsx';
 
+const past = (v: View) => Boolean(v.finished || v.item.letGo);
+/** What is open comes first, the next deadline on top. Then what is done, the newest on top. */
 const order = (a: View, b: View) =>
-  Number(a.finished || a.item.letGo) - Number(b.finished || b.item.letGo) ||
-  (a.deadline ?? Number.POSITIVE_INFINITY) - (b.deadline ?? Number.POSITIVE_INFINITY);
+  Number(past(a)) - Number(past(b)) ||
+  (past(a)
+    ? (b.deadline ?? 0) - (a.deadline ?? 0)
+    : (a.deadline ?? Number.POSITIVE_INFINITY) - (b.deadline ?? Number.POSITIVE_INFINITY));
+/** By spring a class has a hundred finished pieces. These are shown at first. */
+const RECENT = 5;
 
 export function WorkView({ state, now }: { state: State; now: Wall }) {
   const [openId, setOpen] = useState<string | null>(null);
   const [sharing, setSharing] = useState<string | null>(null);
+  const [whole, setWhole] = useState<Set<string>>(new Set());
   const views = viewAll(state, now);
   const today = logicalDay(now);
   return (
@@ -28,6 +35,14 @@ export function WorkView({ state, now }: { state: State; now: Wall }) {
         .map((c) => {
           const mine = views.filter((v) => v.classId === c.id).toSorted(order);
           if (!mine.length) return null;
+          const open = mine.filter((v) => !past(v)).length;
+          // Work the school's systems disagree about never hides in the fold.
+          const shown = whole.has(c.id)
+            ? mine
+            : mine.filter(
+                (v, i) => i < open + RECENT || (v.conflict && !v.item.letGo) || v.id === openId,
+              );
+          const more = mine.length - shown.length;
           return (
             <section key={c.id}>
               <div class="class-head">
@@ -51,8 +66,8 @@ export function WorkView({ state, now }: { state: State; now: Wall }) {
                 />
               )}
               <ul class="rows">
-                {mine.map((v) => (
-                  <li key={v.id} class={`row ${v.finished || v.item.letGo ? 'past' : ''}`}>
+                {shown.map((v) => (
+                  <li key={v.id} class={`row ${past(v) ? 'past' : ''}`}>
                     <button
                       type="button"
                       class="head"
@@ -69,6 +84,15 @@ export function WorkView({ state, now }: { state: State; now: Wall }) {
                   </li>
                 ))}
               </ul>
+              {more > 0 && (
+                <button
+                  type="button"
+                  class="plain"
+                  onClick={() => setWhole(new Set([...whole, c.id]))}
+                >
+                  Show {more} older
+                </button>
+              )}
             </section>
           );
         })}

@@ -261,6 +261,8 @@ render(
   </Safe>,
   root,
 );
+// Only a browser that understood all of this gets here.
+document.getElementById('old')?.remove();
 
 if ('serviceWorker' in navigator && !PREVIEW && import.meta.env.PROD && isSecureContext) {
   navigator.serviceWorker

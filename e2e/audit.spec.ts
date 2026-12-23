@@ -208,3 +208,36 @@ test('finished, but Turn in was never pressed', async ({ page }) => {
   await page.getByRole('button', { name: 'It was on paper' }).click();
   await expect(page.getByText('Did you press Turn in?')).toHaveCount(0);
 });
+
+test('old finished work is folded, not lost', async ({ page }) => {
+  await start(page, 'bio lab 1 due tomorrow');
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('duebird.v1') ?? '{}');
+    const [one] = s.items;
+    for (let n = 2; n <= 12; n++) {
+      const due = { date: `2026-09-${String(n).padStart(2, '0')}` };
+      s.items.push({
+        ...one,
+        id: `x${n}`,
+        finishedAt: one.added,
+        sightings: [{ ...one.sightings[0], title: `Lab ${n}`, due }],
+      });
+    }
+    localStorage.setItem('duebird.v1', JSON.stringify(s));
+  });
+  await page.reload();
+  await page.getByRole('link', { name: 'All work' }).click();
+  await expect(page.locator('.row')).toHaveCount(6);
+  await expect(page.locator('.row').nth(1)).toContainText('Lab 12');
+  await page.getByRole('button', { name: 'Show 6 older' }).click();
+  await expect(page.locator('.row')).toHaveCount(12);
+  await expect(page.getByText('your browser is too old')).toHaveCount(0);
+});
+
+test('a browser that cannot run it gets a reason, not a blank page', async ({ page }) => {
+  await page.route('**/assets/*.js', (r) =>
+    r.fulfill({ contentType: 'text/javascript', body: '(?<' }),
+  );
+  await page.goto('/');
+  await expect(page.getByText('your browser is too old')).toBeVisible();
+});

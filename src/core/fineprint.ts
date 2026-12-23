@@ -3,6 +3,8 @@
  * (a quiz dressed as a reading, a signature, something to bring). Rules only, no AI.
  * Every finding points at the teacher's own words.
  */
+import { remember } from './remember.ts';
+
 export type UnitKind = 'problem' | 'question' | 'page' | 'chapter' | 'term' | 'slide' | 'step';
 export type Flag = 'quiz' | 'person' | 'bring' | 'paper' | 'in-class' | 'optional';
 export type Kind = 'quiz' | 'write' | 'read' | 'problems' | 'project' | 'watch' | 'other';
@@ -376,8 +378,17 @@ const KINDS: [Kind, RegExp][] = [
 ];
 
 /** Looks at the title and the instructions together. Positions count in `title + "\n" + text`. */
-export function finePrint(title: string, text = ''): FinePrint {
-  const all = (text ? `${title}\n${text}` : title).slice(0, MAX_READ);
+export const finePrint = (title: string, text = ''): FinePrint =>
+  known(`${title.length}|${title}${text ? `\n${text}` : ''}`);
+
+/** The key starts with the length of the title, so a title with a line break cannot pose as another. */
+const known = remember((key) => {
+  const bar = key.indexOf('|');
+  const whole = key.slice(bar + 1);
+  return readPrint(whole.slice(0, Number(key.slice(0, bar))), whole.slice(0, MAX_READ));
+});
+
+function readPrint(title: string, all: string): FinePrint {
   const out: FinePrint = { kind: 'other', units: [], flags: [], evidence: [] };
 
   for (const [flag, re] of FLAGS) {

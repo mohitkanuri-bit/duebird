@@ -7,6 +7,7 @@ import {
   type SourceId,
   type State,
 } from './model.ts';
+import { remember } from './remember.ts';
 import { daysBetween } from './time.ts';
 
 const SHORT: Record<string, string> = {
@@ -52,7 +53,7 @@ const SHORT: Record<string, string> = {
 };
 const FILLER = new Set(['the', 'an', 'of', 'and', 'for', 'to', 'in', 'on', 'your']);
 
-function tokens(text: string): string[] {
+const tokens = remember((text): readonly string[] => {
   const raw = text
     .toLowerCase()
     .replace(/u\.s\.?/g, 'us')
@@ -68,19 +69,21 @@ function tokens(text: string): string[] {
       ? `~${w}`
       : w,
   );
-}
+});
 
-export const words = (text: string): string[] =>
+export const words = remember((text): readonly string[] =>
   tokens(text)
     .map((w) => SHORT[w] ?? w)
-    .filter((w) => !FILLER.has(w));
+    .filter((w) => !FILLER.has(w)),
+);
 
 /** For "is this the very same post": here Homework 3 and Assignment 3 are two different things. */
-export const normal = (text: string) =>
+export const normal = remember((text) =>
   tokens(text)
     .map((w) => (w === 'assignment' ? w : (SHORT[w] ?? w)))
-    .join(' ');
-const numbersIn = (w: string[]) => w.filter((x) => /\d|~/.test(x));
+    .join(' '),
+);
+const numbersIn = (w: readonly string[]) => w.filter((x) => /\d|~/.test(x));
 
 type Named = Pick<Sighting, 'title' | 'due'>;
 
@@ -196,33 +199,48 @@ export function itemsAlike(a: Item, b: Item): Likeness | null {
  * Finished work and open work on other days: "math hw" today is not yesterday's "math hw". Worth a
  * question only when two school systems are involved and the title is not one that keeps coming back.
  */
-function isNextOne(a: Item, b: Item, all: Item[]): boolean {
+function isNextOne(a: Item, b: Item, sameTitle: (i: Item) => number): boolean {
   const days = (i: Item) => i.sightings.flatMap((s) => (s.due ? [s.due.date] : []));
   const [da, db] = [days(a), days(b)];
   if (!da.length || !db.length || da.some((d) => db.includes(d))) return false;
   const fed = (i: Item) => i.sightings.some((s) => FEEDS.includes(s.source));
   if (!fed(a) || !fed(b)) return true;
-  const title = normal(a.sightings[0]?.title ?? '');
-  const again = all.filter(
-    (i) => i.classId === a.classId && i.sightings.some((s) => normal(s.title) === title),
-  );
-  return again.length > 2;
+  return sameTitle(a) > 2;
 }
 
 /** Pairs in one class that could be the same work. The student decides. */
 export function openQuestions(state: State): [Item, Item][] {
+  const byClass = new Map<string, Item[]>();
+  for (const i of state.items) {
+    if (i.letGo) continue;
+    const same = byClass.get(i.classId);
+    if (same) same.push(i);
+    else byClass.set(i.classId, [i]);
+  }
+  const place = new Map(state.items.map((i, n) => [i, n]));
+  const at = (i: Item) => place.get(i) ?? 0;
   const out: [Item, Item][] = [];
-  const items = state.items.filter((i) => !i.letGo);
-  for (const [i, a] of items.entries()) {
-    for (const b of items.slice(i + 1)) {
-      if (a.classId !== b.classId || state.pairs[pairKey(a.id, b.id)]) continue;
-      if (isSettled(a) && isSettled(b)) continue;
-      if (isSettled(a) !== isSettled(b) && isNextOne(a, b, items)) continue;
-      const l = itemsAlike(a, b);
-      if (l && l.verdict !== 'different') out.push([a, b]);
+  for (const items of byClass.values()) {
+    const titles = new Map<string, number>();
+    for (const i of items)
+      for (const t of new Set(i.sightings.map((s) => normal(s.title))))
+        titles.set(t, (titles.get(t) ?? 0) + 1);
+    const sameTitle = (i: Item) => titles.get(normal(i.sightings[0]?.title ?? '')) ?? 0;
+    // Two finished pieces of work raise no question, and by spring nearly all of them are finished.
+    const settled = new Set(items.filter(isSettled));
+    for (const one of items) {
+      if (settled.has(one)) continue;
+      for (const other of items) {
+        if (one === other || (!settled.has(other) && at(other) < at(one))) continue;
+        const [a, b] = at(one) < at(other) ? [one, other] : [other, one];
+        if (state.pairs[pairKey(a.id, b.id)]) continue;
+        if (settled.has(other) && isNextOne(a, b, sameTitle)) continue;
+        const l = itemsAlike(a, b);
+        if (l && l.verdict !== 'different') out.push([a, b]);
+      }
     }
   }
-  return out;
+  return out.sort((x, y) => at(x[0]) - at(y[0]) || at(x[1]) - at(y[1]));
 }
 
 /** Classes from different systems whose names differ by a word: "Calculus BC" and "AP Calculus BC". */

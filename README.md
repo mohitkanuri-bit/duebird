@@ -90,6 +90,7 @@ Rules only: no AI is used for any of it. Work is placed on the latest days that 
 
 ## What it can't do yet
 
+- It needs Chrome or Edge 110, Firefox 115, or Safari 16.4 (iOS 16.4) or newer. Older iPads show a message instead.
 - **It has never been tested on a real signed-in school page.** The readers were built from public descriptions of those pages and made-up examples. Expect some to need fixing. If one fails, open an issue with the text, after removing names.
 - Google Classroom is read in English only.
 - The Infinite Campus data page is not an official feature. Your district may have it switched off, and Infinite Campus's site terms object to automated collection. You open and copy it yourself.
