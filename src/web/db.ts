@@ -9,7 +9,8 @@ let current: State;
 /** A sample week lives in memory only and never touches the student's own list. */
 let sample: State | null = null;
 let undoable: { before: State; rev: number } | null = null;
-let broken: string | null = null;
+/** `lost` means the saved copy cannot be read. Otherwise only the last change was not saved. */
+let broken: { text: string; lost: boolean } | null = null;
 let raw: string | null = null;
 const listeners = new Set<() => void>();
 const tell = () => {
@@ -46,6 +47,20 @@ export const box = {
   },
 };
 
+/** Small things beside the list, such as a running timer. The sample's never mix with the student's. */
+const sampleNotes = new Map<string, string>();
+export const notes = {
+  get: (k: string) => (sample ? (sampleNotes.get(k) ?? null) : box.get(k)),
+  set: (k: string, v: string) => {
+    if (sample) sampleNotes.set(k, v);
+    else box.set(k, v);
+  },
+  remove: (k: string) => {
+    if (sample) sampleNotes.delete(k);
+    else box.remove(k);
+  },
+};
+
 function load(): State {
   raw = box.get(KEY);
   return raw ? parseState(raw) : emptyState(localeDayFirst());
@@ -56,51 +71,73 @@ try {
 } catch (e) {
   // Keep the unreadable copy. Nothing is saved over it until the student decides.
   current = emptyState();
-  broken = e instanceof SaveError ? e.message : 'This browser does not let Duebird save anything.';
+  broken = {
+    text: e instanceof SaveError ? 'Your saved list could not be read.' : String(e),
+    lost: true,
+  };
 }
 
 export const now = (): Wall => wallFromDate(new Date());
+export const savedText = () => box.get(KEY);
 export const isSample = () => sample !== null;
 export const problem = () => broken;
-export const unreadableCopy = () => (broken ? raw : null);
+export const unreadableCopy = () => (broken?.lost ? raw : null);
+/** The last change, to undo exactly that one. */
+export const lastChange = () => undoable;
 
 /** Changes the list. Always works on the newest saved copy, so two open tabs cannot erase each other. */
-export function update(fn: (s: State) => State): void {
+export function update(fn: (s: State) => State): boolean {
   if (sample) {
     const before = sample;
     sample = { ...fn(sample), rev: sample.rev + 1 };
     undoable = { before, rev: sample.rev };
     tell();
-    return;
+    return true;
   }
-  if (broken) return;
+  if (broken?.lost) return false;
   try {
     const base = load();
-    const next = { ...fn(base), rev: base.rev + 1 };
-    box.set(KEY, JSON.stringify(next));
+    const text = JSON.stringify({ ...fn(base), rev: base.rev + 1 });
+    // Read it back first: a list that cannot be opened again must never be saved.
+    const next = parseState(text);
+    box.set(KEY, text);
+    broken = null;
     undoable = { before: base, rev: next.rev };
     current = next;
   } catch (e) {
-    broken =
-      e instanceof SaveError
-        ? e.message
-        : 'Your last change could not be saved. The browser storage is full or switched off. Download a backup now.';
+    undoable = null;
+    broken = {
+      text:
+        e instanceof SaveError
+          ? 'That change did not make sense, so it was not saved. Your list is as it was.'
+          : 'Your last change could not be saved, because the browser storage is full. Your list is as it was. Save a backup under Me.',
+      lost: false,
+    };
+    tell();
+    return false;
   }
   tell();
+  return true;
 }
 
-export function undo(): void {
-  const u = undoable;
-  if (!u) return;
-  update((s) => (s.rev === u.rev ? u.before : s));
+/** Takes back one change. False when something else changed since, here or in another tab. */
+export function undo(u: ReturnType<typeof lastChange>): boolean {
+  if (!u || u !== undoable) return false;
+  let same = false;
+  update((s) => {
+    same = s.rev === u.rev;
+    return same ? u.before : s;
+  });
   undoable = null;
+  return same;
 }
 
-export function changeItem(id: string, fn: (i: Item) => Item): void {
-  update((s) => ({ ...s, items: s.items.map((i) => (i.id === id ? fn(i) : i)) }));
+export function changeItem(id: string, fn: (i: Item) => Item): boolean {
+  return update((s) => ({ ...s, items: s.items.map((i) => (i.id === id ? fn(i) : i)) }));
 }
 
 export function startSample(s: State): void {
+  sampleNotes.clear();
   sample = s;
   tell();
 }
@@ -110,14 +147,18 @@ export function endSample(): void {
   tell();
 }
 
-export function replaceAll(s: State): void {
-  broken = null;
+/** A restored backup is one change like any other, so it can be undone. */
+export function replaceAll(s: State): boolean {
+  if (!broken?.lost) return update(() => s);
   box.set(KEY, JSON.stringify(s));
+  broken = null;
   current = s;
   tell();
+  return true;
 }
 export function eraseAll(): void {
-  box.remove(KEY);
+  for (const k of [KEY, 'duebird.connect', 'duebird.timer']) box.remove(k);
+  undoable = null;
   broken = null;
   current = emptyState(localeDayFirst());
   tell();
@@ -129,7 +170,10 @@ addEventListener('storage', (e) => {
     current = load();
     broken = null;
   } catch (err) {
-    broken = err instanceof Error ? err.message : 'The saved list could not be read.';
+    broken = {
+      text: err instanceof SaveError ? 'Your saved list could not be read.' : String(err),
+      lost: true,
+    };
   }
   tell();
 });

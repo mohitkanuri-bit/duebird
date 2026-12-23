@@ -53,6 +53,14 @@ export function isRealDate(y: number, m: number, d: number): boolean {
   return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
 }
 
+/** A real day in this century, written YYYY-MM-DD. Date boxes also produce 0002-01-01 and 20266-10-16. */
+export function isIsoDate(x: unknown): x is string {
+  const m = typeof x === 'string' ? /^(20\d\d)-(\d\d)-(\d\d)$/.exec(x) : null;
+  return Boolean(m && isRealDate(Number(m[1]), Number(m[2]), Number(m[3])));
+}
+export const isClock = (x: unknown): x is string =>
+  typeof x === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(x);
+
 export const isoDate = (y: number, m: number, d: number) => `${y}-${pad(m)}-${pad(d)}`;
 
 /** A UTC instant such as "2026-01-15T04:59:00.000Z" as wall time in the student's zone. */

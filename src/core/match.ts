@@ -1,4 +1,12 @@
-import type { Item, Klass, Sighting, SourceId, State } from './model.ts';
+import {
+  FEEDS,
+  type Item,
+  isSettled,
+  type Klass,
+  type Sighting,
+  type SourceId,
+  type State,
+} from './model.ts';
 import { daysBetween } from './time.ts';
 
 const SHORT: Record<string, string> = {
@@ -31,8 +39,8 @@ const SHORT: Record<string, string> = {
   honors: 'h',
   honours: 'h',
   composition: 'comp',
-  computer: 'cs',
   psychology: 'psych',
+  sci: 'science',
   statistics: 'stats',
   government: 'gov',
   economics: 'econ',
@@ -42,77 +50,97 @@ const SHORT: Record<string, string> = {
   iii: '3',
   iv: '4',
 };
-const FILLER = new Set([
-  'the',
-  'a',
-  'an',
-  'of',
-  'and',
-  'for',
-  'to',
-  'in',
-  'on',
-  'your',
-  'science',
-  'class',
-]);
-/** Words that make two halves of one job: "Lab 3 prelab" and "Lab 3 report" are different work. */
-const TELLING =
-  /^(prelab|pre|report|draft|final|quiz|test|exam|practice|review|corrections?|retake|part|peer|outline|notes|project|presentation|makeup)$/;
+const FILLER = new Set(['the', 'an', 'of', 'and', 'for', 'to', 'in', 'on', 'your']);
 
-export function words(text: string): string[] {
-  return text
+function tokens(text: string): string[] {
+  const raw = text
     .toLowerCase()
     .replace(/u\.s\.?/g, 'us')
+    .replace(/\bcomp(?:uter|\.)? sci(?:ence)?\b/g, 'cs')
     .replace(/[^\p{L}\p{N}.]+/gu, ' ')
     .split(' ')
     .map((w) => w.replace(/^\.+|\.+$/g, ''))
-    .map((w) => SHORT[w] ?? w)
-    .filter((w) => w && !FILLER.has(w));
+    .filter(Boolean);
+  // "Part A" and "Part B" are as different as 1 and 2, so the letter is marked like a number.
+  return raw.map((w, i) =>
+    /^[a-z]$/.test(w) &&
+    /^(?:part|section|worksheet|ws|lab|version|day|set|form|unit|group)$/.test(raw[i - 1] ?? '')
+      ? `~${w}`
+      : w,
+  );
 }
 
-export const normal = (text: string) => words(text).join(' ');
-const numbersIn = (w: string[]) => w.filter((x) => /\d/.test(x));
+export const words = (text: string): string[] =>
+  tokens(text)
+    .map((w) => SHORT[w] ?? w)
+    .filter((w) => !FILLER.has(w));
+
+/** For "is this the very same post": here Homework 3 and Assignment 3 are two different things. */
+export const normal = (text: string) =>
+  tokens(text)
+    .map((w) => (w === 'assignment' ? w : (SHORT[w] ?? w)))
+    .join(' ');
+const numbersIn = (w: string[]) => w.filter((x) => /\d|~/.test(x));
+
+type Named = Pick<Sighting, 'title' | 'due'>;
+
+/** Infinite Campus cuts titles copied from Classroom at 50 characters. */
+function isCut(a: string, b: string): boolean {
+  const [short, long] = [a.trim().toLowerCase(), b.trim().toLowerCase()].toSorted(
+    (x, y) => x.length - y.length,
+  ) as [string, string];
+  return short.length >= 45 && long.startsWith(short.replace(/(\.\.\.|…)$/, ''));
+}
+
+/** Certain enough to let one system's "finished" speak for the other: same title, same date. */
+export const sure = (a: Named, b: Named) =>
+  Boolean(a.due && b.due && a.due.date === b.due.date) &&
+  (normal(a.title) === normal(b.title) || isCut(a.title, b.title));
 
 export interface Likeness {
   score: number;
   verdict: 'same' | 'ask' | 'different';
 }
 
-/** How sure we are that two systems are talking about the same work. */
-export function alike(
-  a: Pick<Sighting, 'title' | 'due'>,
-  b: Pick<Sighting, 'title' | 'due'>,
-): Likeness {
+/** How sure we are that two systems are talking about the same work. Any extra word means asking. */
+export function alike(a: Named, b: Named): Likeness {
   const wa = [...new Set(words(a.title))];
   const wb = [...new Set(words(b.title))];
   const shared = wa.filter((w) => wb.includes(w));
   const all = new Set([...wa, ...wb]);
-  const [short, long] = [a.title.trim().toLowerCase(), b.title.trim().toLowerCase()].toSorted(
-    (x, y) => x.length - y.length,
-  ) as [string, string];
-  // Infinite Campus cuts copied titles at 50 characters.
-  const cut = short.length >= 45 && long.startsWith(short.replace(/(\.\.\.|…)$/, ''));
+  const cut = isCut(a.title, b.title);
   const overlap = cut ? 1 : all.size ? shared.length / all.size : 0;
-  const near =
-    a.due && b.due ? Math.max(0, 1 - Math.abs(daysBetween(a.due.date, b.due.date)) / 3) : 0;
+  const apart = a.due && b.due ? Math.abs(daysBetween(a.due.date, b.due.date)) : undefined;
+  const near = apart === undefined ? 0 : Math.max(0, 1 - apart / 3);
   const na = numbersIn(wa);
   const nb = numbersIn(wb);
   const equal = na.length > 0 && na.length === nb.length && na.every((n) => nb.includes(n));
-  const clash = !cut && na.some((n) => !nb.includes(n)) && nb.some((n) => !na.includes(n));
   const score = 0.5 * overlap + 0.3 * near + (equal ? 0.2 : 0);
-  if (clash) return { score, verdict: 'different' };
-  const telling = [...all].some((w) => TELLING.test(w) && wa.includes(w) !== wb.includes(w));
-  const exact = overlap === 1 && near === 1;
-  if (exact || (score >= 0.6 && overlap >= 0.5))
-    return { score, verdict: telling && !cut ? 'ask' : 'same' };
+  if (!cut && na.some((n) => !nb.includes(n)) && nb.some((n) => !na.includes(n)))
+    return { score, verdict: 'different' };
+  // "Reading log" on two dates is two logs. "Read Ch. 1-5" a day apart is one reading.
+  const sameDay = apart === 0;
+  const closeBy = (equal || cut) && (apart === undefined || apart <= 2);
+  if (overlap === 1 && (sameDay || closeBy)) return { score, verdict: 'same' };
   return { score, verdict: score >= 0.4 ? 'ask' : 'different' };
 }
 
 const PERIOD =
-  /\b(?:period|per|pd|section|sec|block|hour|room|rm)\.?\s*[a-z]?\d*[a-z]?\b|\bp\d\b|\b20\d\d(?:\s*[-–/]\s*\d{2,4})?\b|\([^)]*\)/gi;
-const classWords = (n: string) => [...new Set(words(n.replace(PERIOD, ' ')))];
+  /\b(?:period|per|pd|section|sec|block|hour|room|rm)\.?\s*[a-z]?\d*[a-z]?\b|\bp\d\b|\b20\d\d(?:\s*[-–/]\s*\d{2,4})?\b|\([^a-z)]*\)/gi;
+/** Words one system adds to a class name without meaning another class. */
+const HARMLESS = new Set(['comp', 'course', 'class']);
+const PERSON = /^(?:mr|mrs|ms|miss|mx|dr|prof)$/;
 
+function classWords(name: string): string[] {
+  const w = [...new Set(words(name.replace(PERIOD, ' ')))];
+  // "Mr. Lee Period 2" and "Period 3" say nothing but the period, so there it counts.
+  if (!w.length || (PERSON.test(w[0] ?? '') && w.length <= 2)) return [...new Set(words(name))];
+  const core = w.filter((x) => !HARMLESS.has(x));
+  return core.length ? core : w;
+}
+const within = (a: string[], b: string[]) => a.length > 0 && a.every((x) => b.includes(x));
+
+/** 1 only when both names say the same. */
 export function classLikeness(a: string, b: string): number {
   const wa = classWords(a);
   const wb = classWords(b);
@@ -121,29 +149,26 @@ export function classLikeness(a: string, b: string): number {
   if (num(wa) !== num(wb) && num(wa) && num(wb)) return 0;
   // AP Biology and Biology are different classes.
   for (const level of ['ap', 'h', 'ib']) if (wa.includes(level) !== wb.includes(level)) return 0.3;
-  const shared = wa.filter((w) => wb.includes(w)).length;
-  return shared / new Set([...wa, ...wb]).size;
+  return wa.filter((w) => wb.includes(w)).length / new Set([...wa, ...wb]).size;
 }
+
+const namesOf = (c: Klass) => [c.name, ...c.aliases];
 
 /** The class a name belongs to. Short typed names ("bio") may join the only class that fits. */
 export function findClass(classes: Klass[], name: string, source: SourceId): Klass | null {
-  const n = classWords(name).join(' ');
-  const exact = classes.find((c) =>
-    [c.name, ...c.aliases].some((x) => classWords(x).join(' ') === n),
-  );
+  const live = classes.filter((c) => !c.retired);
+  const raw = name.trim().toLowerCase();
+  const literal = (c: Klass) => namesOf(c).some((x) => x.trim().toLowerCase() === raw);
+  const exact =
+    live.find(literal) ?? live.find((c) => namesOf(c).some((x) => classLikeness(x, name) === 1));
   if (exact) return exact;
-  const best = classes
-    .map((c) => ({ c, s: Math.max(...[c.name, ...c.aliases].map((x) => classLikeness(x, name))) }))
-    .toSorted((a, b) => b.s - a.s)[0];
-  if (best && best.s >= 0.6) return best.c;
-  if (source === 'hand' || source === 'text' || source === 'friend') {
+  if (source === 'hand' || source === 'text') {
     const w = classWords(name);
-    const fits = classes.filter(
-      (c) => w.length > 0 && w.every((x) => classWords(c.name).includes(x)),
-    );
+    const fits = live.filter((c) => within(w, classWords(c.name)));
     if (fits.length === 1) return fits[0] ?? null;
   }
-  return null;
+  // A class the student dropped only comes back under its own full name.
+  return classes.find((c) => c.retired && literal(c)) ?? null;
 }
 
 export const pairKey = (a: string, b: string) => [a, b].toSorted().join('|');
@@ -170,8 +195,31 @@ export function openQuestions(state: State): [Item, Item][] {
   for (const [i, a] of items.entries()) {
     for (const b of items.slice(i + 1)) {
       if (a.classId !== b.classId || state.pairs[pairKey(a.id, b.id)]) continue;
+      if (isSettled(a) && isSettled(b)) continue;
       const l = itemsAlike(a, b);
       if (l && l.verdict !== 'different') out.push([a, b]);
+    }
+  }
+  return out;
+}
+
+/** Classes from different systems whose names differ by a word: "Calculus BC" and "AP Calculus BC". */
+export function classQuestions(state: State): [Klass, Klass][] {
+  const live = state.classes.filter((c) => !c.retired);
+  const feeds = new Map<string, Set<SourceId>>();
+  for (const i of state.items) {
+    const set = feeds.get(i.classId) ?? new Set();
+    for (const s of i.sightings) if (FEEDS.includes(s.source)) set.add(s.source);
+    feeds.set(i.classId, set);
+  }
+  const out: [Klass, Klass][] = [];
+  for (const [i, a] of live.entries()) {
+    for (const b of live.slice(i + 1)) {
+      const [fa, fb] = [feeds.get(a.id), feeds.get(b.id)];
+      if (!fa?.size || !fb?.size || [...fa].some((x) => fb.has(x))) continue;
+      if (state.pairs[pairKey(a.id, b.id)]) continue;
+      const [wa, wb] = [classWords(a.name), classWords(b.name)];
+      if (within(wa, wb) || within(wb, wa)) out.push([a, b]);
     }
   }
   return out;

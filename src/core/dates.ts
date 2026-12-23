@@ -7,6 +7,7 @@ import {
   isRealDate,
   logicalDay,
   type Wall,
+  wall,
   weekday,
 } from './time.ts';
 
@@ -16,6 +17,8 @@ export interface DateContext {
   dayFirst?: boolean;
   /** On a list of missing work, "Friday" is the Friday that has passed. */
   past?: boolean;
+  /** A list made by Classroom, which writes "Today" for today, so "Friday" on a Friday is next week. */
+  feed?: boolean;
 }
 
 export interface FoundDate {
@@ -31,7 +34,10 @@ export interface FoundDate {
 const MONTH = 'jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec';
 const MONTH_WORD = `(${MONTH})(?:uary|ruary|ch|il|e|y|ust|t|tember|ober|ember)?\\.?`;
 const DAY_FULL = 'sunday|monday|tuesday|wednesday|thursday|friday|saturday';
-const DAY_SHORT = 'sun|mon|tues?|wed|thurs?|thu|fri|sat';
+const DAY_SHORT = 'sun|mon|tues?|weds?|thurs?|thu|fri|sat';
+/** Things that are numbered: "worksheet 2/3" is the second of three, not the third of February. */
+const NUMBERED =
+  /(?:part|worksheet|ws|page|pg|p|chapter|ch|section|sec|exercise|ex|lesson|unit|problem|no|#|step|day|set|lab|version|level|group|round)\.?\s*$/i;
 const LEAD = '(?:\\b(?:due|by|on|for|until|before)\\b[: ]*)?';
 const WEEKDAY_LEAD = `(?:(?:${DAY_FULL}|${DAY_SHORT})\\.?,? +)?`;
 
@@ -90,9 +96,12 @@ function find(text: string, ctx: DateContext): Hit | null {
   };
   const re = (src: string) => new RegExp(LEAD + src, 'i');
 
-  let m = re('\\b(today|tonight|tomorrow|tmrw|tmr|tom|yesterday)\\b').exec(text);
+  let m =
+    re('\\b(today|tonight|tomorrow|tmrw|tmr|yesterday)\\b').exec(text) ??
+    // "due tom", but not Tom Sawyer
+    /\b(?:due|by|for|until|before)\b[: ]*(tom)\b(?! [A-Z])|(?<=\s)(tom)\s*$/.exec(text);
   if (m) {
-    const w = (m[1] ?? '').toLowerCase();
+    const w = (m[1] ?? 'tom').toLowerCase();
     const n = w === 'yesterday' ? -1 : w === 'today' || w === 'tonight' ? 0 : 1;
     add(m, addDays(today, n), true);
   }
@@ -109,10 +118,14 @@ function find(text: string, ctx: DateContext): Hit | null {
     `${WEEKDAY_LEAD}\\b(\\d{1,2})(?:st|nd|rd|th)?\\.? +(?:of +)?${MONTH_WORD}(?![a-z])(?:,? +(\\d{4})\\b)?`,
   ).exec(text);
   if (m) add(m, named(m[2], m[1], m[3], ctx));
-  m = re(`${WEEKDAY_LEAD}(?<![\\d.])(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4}|\\d{2})?(?![\\d.])`).exec(
-    text,
-  );
-  if (m) add(m, numeric(Number(m[2]), Number(m[1]), m[3], ctx));
+  // 5.2. is a date after "due" or a weekday, with a year, or alone. Otherwise it is exercise 5.2.
+  m = new RegExp(
+    `((?:\\b(?:due|by|on|for|until|before|bis|zum|am)\\b|\\b(?:${DAY_FULL}|${DAY_SHORT})\\b)[:., ]*)?(?<![\\d.])(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4}|\\d{2})?(?![\\d.])`,
+    'i',
+  ).exec(text);
+  if (m && (m[1] || m[4] || m[0].trim() === text.trim())) {
+    add(m, numeric(Number(m[3]), Number(m[2]), m[4], ctx));
+  }
   // 3/4 is only a date after "due" and friends, after a weekday, or alone at an end of the line.
   m = new RegExp(
     `((?:\\b(?:due|by|on|for|until|before)\\b|\\b(?:${DAY_FULL}|${DAY_SHORT})\\b)[:., ]*|^\\s*|(?<=\\s))(?<![\\d/])(\\d{1,2})/(\\d{1,2})(?:/(\\d{4}|\\d{2}))?(?![\\d/])`,
@@ -121,38 +134,48 @@ function find(text: string, ctx: DateContext): Hit | null {
   if (m) {
     const rest = text.slice(m.index + m[0].length).trim();
     const led = /[a-z]/i.test(m[1] ?? '') || Boolean(m[4]);
-    const alone =
-      /^\s*$/.test(text.slice(0, m.index)) ||
-      rest === '' ||
-      /^(,|at\b|by\b|@|\d{1,2}(:\d\d)?\s*[ap]m)/i.test(rest);
+    const [x, y] = [Number(m[2]), Number(m[3])];
+    const before = text.slice(0, m.index + (m[1]?.length ?? 0));
+    const ends = rest === '' || /^(,|at\b|by\b|@|\d{1,2}(:\d\d)?\s*[ap]m)/i.test(rest);
+    const opens = before.trim() === '' && !/^(?:of|page|cup|problems?|correct)\b/i.test(rest);
+    // 1/2, 2/3 and 3/4 are fractions until something says otherwise.
+    const fraction = x < y && y <= 4;
+    const alone = (ends || opens) && !fraction && !NUMBERED.test(before);
     if (led || alone) {
       const [a, b] = [Number(m[2]), Number(m[3])];
       const dayFirst = a > 12 ? true : b > 12 ? false : Boolean(ctx.dayFirst);
-      add(
-        m,
-        dayFirst ? numeric(b, a, m[4], ctx) : numeric(a, b, m[4], ctx),
-        false,
-        a <= 12 && b <= 12 && a !== b,
-      );
+      const date = dayFirst ? numeric(b, a, m[4], ctx) : numeric(a, b, m[4], ctx);
+      const away = date ? daysBetween(today, date) : 0;
+      if (led || (away >= -30 && away <= 75)) {
+        add(m, date, false, a <= 12 && b <= 12 && a !== b);
+      }
     }
   }
   if (hits.length === 0) {
-    m = new RegExp(`${LEAD}\\b(next +)?(${DAY_FULL})s?\\b`, 'i').exec(text);
-    if (!m) {
+    const days = [
+      ...text.matchAll(
+        new RegExp(`${LEAD}\\b(next +|this +)?(${DAY_FULL}|${DAY_SHORT})(s)?\\b\\.?`, 'gi'),
+      ),
+    ].filter((d) => {
+      const led = /^(?:due|by|on|for|until|before|next|this)\b/i.test(d[0]);
+      if (led) return !/\bSAT\b/.test(d[0]);
+      // "Tuesdays with Morrie" is a book.
+      if (d[3]) return false;
+      if (new RegExp(`^(?:${DAY_FULL})$`, 'i').test(d[2] ?? '')) return true;
       // "SAT" is a test and "sun" is a star, so short names need "due" before or the end after.
-      const s = new RegExp(`${LEAD}\\b(next +)?(${DAY_SHORT})\\b\\.?`, 'i').exec(text);
-      const led = s && /^(due|by|on|for|until|before|next)\b/i.test(s[0]);
-      const last =
-        s &&
-        /^\s*(,|at\b|by\b|@|\d{1,2}(:\d\d)?\s*[ap]m|$)/i.test(text.slice(s.index + s[0].length));
-      if (s && (led || last) && !/\bSAT\b/.test(s[0])) m = s;
-    }
+      const rest = text.slice(d.index + d[0].length);
+      return !/\bSAT\b/.test(d[0]) && /^\s*(,|at\b|by\b|@|\d{1,2}(:\d\d)?\s*[ap]m|$)/i.test(rest);
+    });
+    m = days.find((d) => /^(?:due|by|for|until|before)\b/i.test(d[0])) ?? days[0] ?? null;
     if (m) {
-      const want = [DAY_SHORT_INDEX(m[2] ?? '')][0] ?? 0;
+      const want = DAY_SHORT_INDEX(m[2] ?? '');
       const gap = (want - weekday(today) + 7) % 7;
-      let n = ctx.past ? gap - 7 : gap === 0 ? 7 : gap;
+      // "Quiz fri" typed on Friday morning is today. After school it is next week.
+      const isToday = gap === 0 && !ctx.feed && ctx.now - wall(today) < 15 * 60;
+      let n = ctx.past ? gap - 7 : gap === 0 && !isToday ? 7 : gap;
       // "Next Friday" is the one in the week after this one. Weeks start on Monday.
-      if (m[1] && !ctx.past) n = ((want + 6) % 7) - ((weekday(today) + 6) % 7) + 7;
+      if (/next/i.test(m[1] ?? '') && !ctx.past)
+        n = ((want + 6) % 7) - ((weekday(today) + 6) % 7) + 7;
       add(m, addDays(today, n), true);
     }
   }

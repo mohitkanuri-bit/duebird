@@ -1,15 +1,15 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { paceKey, unitPace } from '../core/estimate.ts';
 import { findingsOf, noteToTeacher } from '../core/findings.ts';
 import { sayUnits } from '../core/fineprint.ts';
-import { splitItem } from '../core/ingest.ts';
+import { moveToClass, splitItem } from '../core/ingest.ts';
 import { placesFor, topicOf } from '../core/learn.ts';
 import { type Mark, SOURCE_NAME, type State, type View } from '../core/model.ts';
 import { readsInOrder, scout } from '../core/three.ts';
 import { type Ask, codeOf, makeTicket, readAnswer } from '../core/ticket.ts';
 import { sayMinutes, type Wall } from '../core/time.ts';
-import { box, changeItem, now as clock, update } from './db.ts';
-import { copy, Out, Quoted, toast } from './ui.tsx';
+import { changeItem, now as clock, notes, update } from './db.ts';
+import { copy, focusTop, Later, Out, Quoted, toast } from './ui.tsx';
 
 const TIMER = 'duebird.timer';
 interface Running {
@@ -19,7 +19,7 @@ interface Running {
 }
 const readTimer = (): Running | null => {
   try {
-    return JSON.parse(box.get(TIMER) ?? 'null') as Running | null;
+    return JSON.parse(notes.get(TIMER) ?? 'null') as Running | null;
   } catch {
     return null;
   }
@@ -48,11 +48,22 @@ export function markUnit(view: View, unit: string, mark: Mark | null): void {
 export function finish(view: View): void {
   changeItem(view.id, (i) => ({ ...i, finishedAt: clock() }));
   toast(`Handed in: ${view.title}`, true);
+  focusTop();
 }
 
-export function ItemSheet({ view, state, now }: { view: View; state: State; now: Wall }) {
+export function ItemSheet({
+  view,
+  state,
+  now,
+  editing = false,
+}: {
+  view: View;
+  state: State;
+  now: Wall;
+  editing?: boolean;
+}) {
   const [help, setHelp] = useState(false);
-  const [edit, setEdit] = useState(false);
+  const [edit, setEdit] = useState(editing);
   const findings = findingsOf(view, state, now);
   return (
     <div class="sheet">
@@ -60,7 +71,7 @@ export function ItemSheet({ view, state, now }: { view: View; state: State; now:
         <div class="finding" key={f.kind + f.text}>
           <p>{f.text}</p>
           {f.quote && <Quoted q={f.quote} />}
-          {f.kind === 'conflict' && (
+          {f.kind === 'conflict' && view.conflict?.missing.status === 'missing' && (
             <button
               type="button"
               class="soft"
@@ -128,14 +139,17 @@ function Units({ view, state }: { view: View; state: State }) {
   const s = scout(view.units, view.item.marks, pace, inOrder);
   const [timer, setTimer] = useState<Running | null>(() => readTimer());
   const [stuckMode, setStuckMode] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
   const mine = timer?.id === view.id ? timer : null;
   const done = view.units.filter((u) => view.item.marks[u]?.state === 'done').length;
   const long = kind === 'step';
 
   const run = (t: Running | null) => {
-    if (t) box.set(TIMER, JSON.stringify(t));
-    else box.remove(TIMER);
+    if (t) notes.set(TIMER, JSON.stringify(t));
+    else notes.remove(TIMER);
     setTimer(t);
+    // The pressed button is replaced by the next one, so the focus moves along.
+    requestAnimationFrame(() => box.current?.querySelector('button')?.focus());
   };
   const next = (after?: string): string | null => {
     if (s.next !== null) {
@@ -173,7 +187,7 @@ function Units({ view, state }: { view: View; state: State }) {
         {done} of {sayUnits(view.units.length, kind)} done
       </p>
       {!long && upNext && (
-        <div class="scout">
+        <div class="scout" ref={box}>
           {mine ? (
             <>
               <p class="doing">
@@ -406,6 +420,7 @@ function Help({ view }: { view: View }) {
 }
 
 function Edit({ view, state }: { view: View; state: State }) {
+  const [fresh, setFresh] = useState(false);
   const set = (edits: State['items'][number]['edits']) =>
     changeItem(view.id, (i) => ({ ...i, edits: { ...i.edits, ...edits } }));
   return (
@@ -423,10 +438,11 @@ function Edit({ view, state }: { view: View; state: State }) {
       <label>
         Class
         <select
-          value={view.classId}
+          value={fresh ? '+' : view.classId}
           onChange={(e) => {
             const classId = e.currentTarget.value;
-            changeItem(view.id, (i) => ({ ...i, classId }));
+            setFresh(classId === '+');
+            if (classId !== '+') changeItem(view.id, (i) => ({ ...i, classId }));
           }}
         >
           {state.classes.map((c) => (
@@ -434,31 +450,39 @@ function Edit({ view, state }: { view: View; state: State }) {
               {c.name}
             </option>
           ))}
+          <option value="+">Another class...</option>
         </select>
       </label>
+      {fresh && (
+        <label>
+          Name of the class
+          <input
+            type="text"
+            onChange={(e) => {
+              const name = e.currentTarget.value;
+              update((s) => moveToClass(s, view.id, name));
+              setFresh(false);
+            }}
+          />
+        </label>
+      )}
       <div class="pair">
-        <label>
-          Due
-          <input
-            type="date"
-            value={view.due?.date ?? ''}
-            onChange={(e) => {
-              const date = e.currentTarget.value;
-              if (date) set({ due: { date, ...(view.due?.time ? { time: view.due.time } : {}) } });
-            }}
-          />
-        </label>
-        <label>
-          Time
-          <input
-            type="time"
-            value={view.due?.time ?? ''}
-            onChange={(e) => {
-              const time = e.currentTarget.value;
-              if (view.due) set({ due: { date: view.due.date, ...(time ? { time } : {}) } });
-            }}
-          />
-        </label>
+        <Later
+          label="Due"
+          type="date"
+          value={view.due?.date ?? ''}
+          onSet={(date) =>
+            set({ due: { date, ...(view.due?.time ? { time: view.due.time } : {}) } })
+          }
+        />
+        <Later
+          label="Time"
+          type="time"
+          value={view.due?.time ?? ''}
+          onSet={(time) =>
+            view.due && set({ due: { date: view.due.date, ...(time ? { time } : {}) } })
+          }
+        />
         <label>
           Minutes in total
           <input

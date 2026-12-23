@@ -11,3 +11,5 @@
 - **009 The connector is one plain .mjs file.** It runs from GitHub with `npx`, with no build step.
 - **010 The AI can only suggest.** Suggestions wait on the page for the student's yes. There is no tool that hands in, edits or deletes.
 - **011 The site workflow skips when GitHub Pages is off.** Only the owner can switch it on, and a red mark on every push would hide real failures.
+- **012 Finished work joins other work only on the same title and the same date.** Audit round 1 found 13 ways to get a false "clear"; most came from joining on likeness. Any extra word now means a question to the student.
+- **013 A list is read back before it is saved.** Anything the app could not open again is refused at the moment of saving, not discovered on the next visit.

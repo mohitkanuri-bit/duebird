@@ -61,8 +61,12 @@ export function progress(view: View): number {
 }
 
 export function estimate(view: View, state: State): Estimate {
-  const done = progress(view);
-  if (done >= 1) {
+  let done = progress(view);
+  const p = view.print;
+  const writing = p.words ? p.words * PER_WORD : (p.writtenPages ?? 0) * PER_WRITTEN_PAGE;
+  // Ticked pages are the reading. The essay about them is still to be written.
+  const extra = view.units.length && !view.item.edits.minutes ? writing : 0;
+  if (done >= 1 && !extra) {
     return { total: LEAST, left: HAND_IN, mean: HAND_IN, spread: 0, done, how: 'hand-in' };
   }
   let mean: number;
@@ -76,7 +80,7 @@ export function estimate(view: View, state: State): Estimate {
   } else if (kind) {
     const pace = unitPace(state, view.classId, kind);
     const s = scout(view.units, view.item.marks, pace.minutes, readsInOrder(kind));
-    if (s.left) {
+    if (s.left && done < 1) {
       ({ mean, spread } = s.left);
       how = 'measured';
     } else {
@@ -84,17 +88,23 @@ export function estimate(view: View, state: State): Estimate {
       spread = 0.35 * mean;
       how = pace.known ? 'your-pace' : 'guess';
     }
+    // Answers that were timed include their own writing. Numbered steps describe the essay itself.
+    if (kind === 'step') mean = Math.max(mean, extra * (1 - done));
+    else if (extra && !(how === 'measured' && (kind === 'question' || kind === 'problem'))) {
+      const units = pace.minutes * view.units.length;
+      mean += extra;
+      spread += 0.5 * extra;
+      done = (units * done) / (units + extra);
+    }
   } else {
-    const p = view.print;
-    const whole = p.words
-      ? p.words * PER_WORD
-      : p.writtenPages
-        ? p.writtenPages * PER_WRITTEN_PAGE
-        : (p.givenMinutes ?? PER_KIND[p.kind]);
+    const whole = writing || (p.givenMinutes ?? PER_KIND[p.kind]);
     mean = whole * (1 - done);
     spread = (p.givenMinutes && !p.words ? 0.1 : 0.5) * mean;
     how = p.givenMinutes && !p.words ? 'teacher' : 'guess';
   }
-  const left = Math.max(LEAST, mean + COVER * spread);
-  return { total: left / (1 - done), left, mean: Math.max(mean, 1), spread, done, how };
+  const need = mean + COVER * spread;
+  const left = Math.max(LEAST, need);
+  // One small problem left of twenty does not make the whole sheet long, so no minimum here.
+  const total = Math.max(left, need / Math.max(0.01, 1 - done));
+  return { total, left, mean: Math.max(mean, 1), spread, done, how };
 }

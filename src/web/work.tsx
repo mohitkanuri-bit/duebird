@@ -114,7 +114,10 @@ function Share({ name, views, today }: { name: string; views: View[]; today: str
             />
             <div>
               <p class="title">{v.title}</p>
-              <p class="meta">{v.due ? `Due ${sayDue(v.due, today)}` : 'No date'}</p>
+              <p class="meta">
+                {v.due ? `Due ${sayDue(v.due, today)}` : 'No date'}
+                {v.points === undefined ? '' : `, ${v.points} points`}
+              </p>
               {withText && v.text && <p class="meta">{v.text.slice(0, 400)}</p>}
             </div>
           </li>

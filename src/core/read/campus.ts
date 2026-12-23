@@ -44,7 +44,8 @@ export function readCampus(text: string, ctx: ReadContext): Page | null {
         })
       : null;
   }
-  const emptyList = Array.isArray(data) && data.length === 0;
+  // Only a page that is nothing but an empty list. "Read ch 4 [ ]" is a line with a tick box.
+  const emptyList = Array.isArray(data) && data.length === 0 && body === text.trim();
   const rows = rowsIn(data);
   if (!rows.length && !emptyList) return null;
   const out = page('campus', 'Infinite Campus assignments', {
@@ -56,8 +57,9 @@ export function readCampus(text: string, ctx: ReadContext): Page | null {
     const title = String(r.assignmentName ?? '').trim();
     if (!title || r.dropped === true) continue;
     const due = typeof r.dueDate === 'string' ? instantToDue(r.dueDate, ctx.timeZone) : null;
-    const scored =
-      r.score !== null && r.score !== undefined && r.score !== '' && r.notGraded !== true;
+    // A zero or a letter such as "M" often means nothing was handed in, so it proves nothing.
+    const mark = String(r.score ?? '').trim();
+    const scored = r.notGraded !== true && (Number(mark) > 0 || /^(?:[A-D][+-]?|P)$/.test(mark));
     // "turnedIn: false" appears on graded work too, so it says nothing.
     const status: Status =
       r.missing === true
@@ -88,7 +90,8 @@ export function readCampus(text: string, ctx: ReadContext): Page | null {
     if (notes.length)
       s.text = notes
         .join('\n')
-        .replace(/<[^>]+>/g, ' ')
+        .slice(0, 20_000)
+        .replace(/<[^<>]{1,500}>/g, ' ')
         .slice(0, 6000);
     out.sightings.push(s);
   }

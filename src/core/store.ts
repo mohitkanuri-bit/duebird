@@ -1,12 +1,95 @@
 /** Turns saved text back into a list, and refuses anything it does not fully understand. */
-import { emptyState, type State } from './model.ts';
+import { emptyState, SOURCE_NAME, type State } from './model.ts';
+import { isClock, isIsoDate } from './time.ts';
 
 export class SaveError extends Error {}
 
+type Test = (x: unknown) => boolean;
 const isObj = (x: unknown): x is Record<string, unknown> =>
   typeof x === 'object' && x !== null && !Array.isArray(x);
-const isTime = (x: unknown) => typeof x === 'string' && /^\d\d:\d\d$/.test(x);
-const isHours = (x: unknown) => isObj(x) && isTime(x.start) && isTime(x.end);
+const text: Test = (x) => typeof x === 'string';
+const num: Test = (x) => typeof x === 'number' && Number.isFinite(x);
+const flag: Test = (x) => typeof x === 'boolean';
+const oneOf =
+  (...all: string[]): Test =>
+  (x) =>
+    all.includes(x as string);
+const maybe =
+  (t: Test): Test =>
+  (x) =>
+    x === undefined || t(x);
+const list =
+  (t: Test): Test =>
+  (x) =>
+    Array.isArray(x) && x.every(t);
+const dict =
+  (t: Test): Test =>
+  (x) =>
+    isObj(x) && Object.values(x).every(t);
+const shape =
+  (fields: Record<string, Test>): Test =>
+  (x) =>
+    isObj(x) && Object.entries(fields).every(([k, t]) => t(x[k]));
+
+const source = oneOf(...Object.keys(SOURCE_NAME));
+const due = shape({ date: isIsoDate, time: maybe(isClock) });
+const hours = shape({ start: isClock, end: isClock });
+
+const STATE = shape({
+  classes: list(shape({ id: text, name: text, aliases: list(text), retired: maybe(flag) })),
+  items: list(
+    shape({
+      id: text,
+      classId: text,
+      added: num,
+      sightings: (x) =>
+        Array.isArray(x) &&
+        x.length > 0 &&
+        x.every(
+          shape({
+            source,
+            title: text,
+            className: text,
+            status: oneOf('open', 'missing', 'turned-in', 'graded', 'excused', 'unknown'),
+            seenAt: num,
+            key: maybe(text),
+            due: maybe(due),
+            points: maybe(num),
+            text: maybe(text),
+            url: maybe((u) => /^https:\/\//i.test(String(u))),
+          }),
+        ),
+      marks: dict(shape({ state: oneOf('done', 'stuck'), minutes: maybe(num), note: maybe(text) })),
+      fraction: maybe(num),
+      finishedAt: maybe(num),
+      letGo: maybe(flag),
+      noDate: maybe(flag),
+      stillOpen: maybe(flag),
+      edits: shape({
+        title: maybe(text),
+        due: maybe(due),
+        units: maybe(list(text)),
+        minutes: maybe(num),
+      }),
+      notes: list(text),
+    }),
+  ),
+  checks: list(
+    shape({ source, scope: text, at: num, by: oneOf('page', 'student'), gaps: list(text) }),
+  ),
+  pairs: dict(oneOf('different')),
+  pace: dict(shape({ n: num, sum: num })),
+  settings: shape({
+    school: hours,
+    free: shape({ school: hours, off: hours }),
+    hoursConfirmed: flag,
+    schoolDays: list(num),
+    daysOff: list(isIsoDate),
+    dayFirst: flag,
+    campusHost: maybe(text),
+    reminderMinutes: num,
+  }),
+});
 
 export function parseState(json: string): State {
   let d: unknown;
@@ -20,47 +103,12 @@ export function parseState(json: string): State {
   if (d.v !== 1)
     throw new SaveError('This was saved by a newer Duebird. Open the newest version to read it.');
   const base = emptyState();
-  const s = isObj(d.settings) ? { ...base.settings, ...d.settings } : null;
-  const good =
-    s &&
-    isHours(s.school) &&
-    isObj(s.free) &&
-    isHours(s.free.school) &&
-    isHours(s.free.off) &&
-    Array.isArray(s.daysOff) &&
-    Array.isArray(s.schoolDays) &&
-    Array.isArray(d.classes) &&
-    d.classes.every(
-      (c) =>
-        isObj(c) &&
-        typeof c.id === 'string' &&
-        typeof c.name === 'string' &&
-        Array.isArray(c.aliases),
-    ) &&
-    Array.isArray(d.items) &&
-    d.items.every(
-      (i) =>
-        isObj(i) &&
-        typeof i.id === 'string' &&
-        typeof i.classId === 'string' &&
-        typeof i.added === 'number' &&
-        isObj(i.marks) &&
-        isObj(i.edits) &&
-        Array.isArray(i.notes) &&
-        Array.isArray(i.sightings) &&
-        i.sightings.length > 0 &&
-        i.sightings.every(
-          (x) =>
-            isObj(x) &&
-            typeof x.title === 'string' &&
-            typeof x.source === 'string' &&
-            typeof x.status === 'string' &&
-            (x.url === undefined || /^https:\/\//i.test(String(x.url))) &&
-            (x.due === undefined || (isObj(x.due) && /^\d{4}-\d\d-\d\d$/.test(String(x.due.date)))),
-        ),
-    ) &&
-    Array.isArray(d.checks) &&
-    d.checks.every((c) => isObj(c) && typeof c.at === 'number' && Array.isArray(c.gaps));
-  if (!good) throw new SaveError('This backup is damaged, so nothing was changed.');
-  return { ...base, ...(d as unknown as State), settings: s as State['settings'] };
+  const whole = {
+    ...base,
+    ...d,
+    rev: num(d.rev) ? d.rev : 0,
+    settings: isObj(d.settings) ? { ...base.settings, ...d.settings } : null,
+  };
+  if (!STATE(whole)) throw new SaveError('This backup is damaged, so nothing was changed.');
+  return whole as unknown as State;
 }

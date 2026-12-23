@@ -37,7 +37,9 @@ export function findingsOf(view: View, state: State, now: Wall): Finding[] {
         : `${SOURCE_NAME[done.source]} says ${done.status === 'graded' ? 'graded' : 'turned in'}`;
     add(
       'conflict',
-      `${who}. ${SOURCE_NAME[missing.source]} says missing. The two don't match, and that can be fixed.`,
+      missing.status === 'open'
+        ? `${who}. ${SOURCE_NAME[missing.source]} still shows it as not handed in. Check there before the deadline.`
+        : `${who}. ${SOURCE_NAME[missing.source]} says missing. The two don't match, and that can be fixed.`,
     );
   }
   if (view.flags.includes('quiz') && !/\b(quiz|test|exam|midterm)\b/i.test(view.title)) {

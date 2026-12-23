@@ -31,13 +31,19 @@ export interface FinePrint {
 }
 
 export const MAX_UNITS = 400;
+/** Longer than any homework post. Keeps a pasted book from freezing the page. */
+const MAX_READ = 6000;
 
 const DASH = '[-\\u2010-\\u2015]';
-const N = `\\d{1,4}(?:\\.\\d{1,3})?[a-z]?(?![a-z\\d%])`;
-const RANGE = `${N}(?:\\s*(?:${DASH}|to|through|thru)\\s*(?:${N}|[a-z]\\b))?`;
+/** "200 words each" after a list is a length, not question 200. */
+const NOT_A_LABEL =
+  '(?!\\s*(?:words?|min|mins|minutes?|hours?|hrs?|points?|pts|sentences?|paragraphs?)\\b)';
+const N = `\\d{1,4}(?:\\.\\d{1,3})?[a-z]?(?![a-z\\d%])${NOT_A_LABEL}`;
+const MARK = '(?:#|q(?=\\d))?';
+const RANGE = `${N}(?:\\s*(?:${DASH}|to|through|thru)\\s*${MARK}(?:${N}|[a-z]\\b))?`;
 const EVERY =
-  '(?:odds?|evens?|odd only|even only|every (?:other|2nd|second|3rd|third|4th|fourth|5th|fifth)|eoo|multiples of \\d{1,2})';
-const ONE = `#?\\s*${RANGE}(?:\\s*\\(?,?\\s*(?:the\\s+)?${EVERY}\\)?)?`;
+  '(?:odds?|evens?|odd only|even only|all\\b|every (?:other|2nd|second|3rd|third|4th|fourth|5th|fifth)|eoo|multiples of \\d{1,2})';
+const ONE = `${MARK}\\s*${RANGE}(?:\\s*\\(?,?\\s*(?:the\\s+)?${EVERY}\\)?)?`;
 const LIST = `${ONE}(?:\\s*(?:,|;|&|\\band\\b|\\+)\\s*(?:and\\s+)?${ONE})*`;
 const SKIP = `(?:\\s*[,;(]?\\s*(?:skip|except|omit|not|but not|excluding|minus)(?:\\s+for)?\\s*(${LIST})\\)?)?`;
 
@@ -67,6 +73,7 @@ interface Part {
 
 function step(word: string): (n: number, first: number) => boolean {
   const w = word.toLowerCase();
+  if (w === 'all') return () => true;
   if (w.startsWith('odd')) return (n) => n % 2 === 1;
   if (w.startsWith('even')) return (n) => n % 2 === 0;
   const multiple = /multiples of (\d+)/.exec(w);
@@ -110,7 +117,7 @@ function expandOne(a: string, b: string | undefined): string[] | null {
 /** "1-29 odd, 31, 40-44" to its members. Null when any part makes no sense. */
 export function expandList(list: string): { labels: string[]; full: number } | null {
   const one = new RegExp(
-    `#?\\s*(${N})(?:\\s*(?:${DASH}|to|through|thru)\\s*(${N}|[a-z]\\b))?(?:\\s*\\(?,?\\s*(?:the\\s+)?(${EVERY})\\)?)?`,
+    `${MARK}\\s*(${N})(?:\\s*(?:${DASH}|to|through|thru)\\s*${MARK}(${N}|[a-z]\\b))?(?:\\s*\\(?,?\\s*(?:the\\s+)?(${EVERY})\\)?)?`,
     'gi',
   );
   const parts: Part[] = [];
@@ -160,8 +167,22 @@ function listAfter(
     const got = expandList(m[1] ?? '');
     if (!got) continue;
     // "no calculator until #20", "see #4": a mention, not more work.
-    if (got.full === 1 && MENTION.test(text.slice(0, m.index))) continue;
+    const before = text.slice(Math.max(0, m.index - 80), m.index);
+    const after = text.slice(m.index + m[0].length, m.index + m[0].length + 30);
+    if (got.full === 1) {
+      if (MENTION.test(before)) continue;
+      // "Exercise 4A Q1-10": the exercise only says where the questions are. "Problems: 3 pages" counts pages.
+      if (/^\s*[,:]?\s*(?:q\s*\d|(?:questions?|problems?|nos?\.?|qs)\b\s*#?\d|#)/i.test(after))
+        continue;
+      if (/:/.test(m[0])) continue;
+    }
     let labels = got.labels;
+    // "odd problems 1-29"
+    const ahead = /\b(odd|even)(?:[- ]numbered)?\s*$/i.exec(before);
+    if (ahead?.[1] && got.full > 1) {
+      const keep = step(ahead[1]);
+      labels = labels.filter((l) => keep(Number.parseInt(l, 10), 0));
+    }
     if (m[2]) {
       const drop = new Set(expandList(m[2])?.labels ?? []);
       labels = labels.filter((l) => !drop.has(l));
@@ -169,7 +190,7 @@ function listAfter(
     if (!labels.length) continue;
     const units = labels.map(label);
     // Teachers repeat the title in the instructions. The same list from the same page counts once.
-    const page = /\bp(?:p|gs?|ages?)?\b\.?\s*(\d+)[^\d]*$/i.exec(text.slice(0, m.index))?.[1] ?? '';
+    const page = /\bp(?:p|gs?|ages?)?\b\.?\s*(\d+)[^\d]*$/i.exec(before)?.[1] ?? '';
     const section = units.join();
     if (
       sections.includes(`${page}|${section}`) ||
@@ -211,16 +232,19 @@ function countOf(
 }
 
 const PROBLEM_WORD = 'problems?|probs?|exercises?|exs?|numbers|nos?|nums?|questions?|qs?';
+const PROBLEM_LEAD =
+  // "problems: 1-5", "#s 2, 4", "Q1-10"
+  `(?:\\b(?:${PROBLEM_WORD})\\b\\.?\\s*:?\\s*#?|#s?|\\bq(?=\\d)` +
+  // "1-5 on page 30 and 6-9 on page 31"
+  `|\\bon\\s+p(?:g|age)?\\.?\\s*\\d{1,4}\\s*(?:,|;|and\\b|&)\\s*(?:and\\s+)?(?=\\d+\\s*(?:${DASH}\\s*\\d+\\s*)?on\\s+p))\\s*`;
 
 function problems(text: string): Counted | null {
   const asQuestion = (c: Counted | null): Counted | null =>
-    c && /\b(questions?|qs?)\b/i.test(text.slice(c.start, c.end))
+    c && /\b(?:questions?|qs?)\b|\bq\d/i.test(text.slice(c.start, c.end))
       ? { ...c, unitKind: 'question' }
       : c;
   return (
-    asQuestion(
-      listAfter(text, `(?:\\b(?:${PROBLEM_WORD})\\b\\.?\\s*#?|#)\\s*`, 'problem', (l) => l),
-    ) ??
+    asQuestion(listAfter(text, PROBLEM_LEAD, 'problem', (l) => l)) ??
     // "p. 214 1-29 odd" and "1-29 odd" on its own
     listAfter(text, `\\b(?:p|pg|page)\\.?\\s*\\d{1,4}\\s*[:,]?\\s+(?=\\d)`, 'problem', (l) => l) ??
     bareStepped(text) ??
@@ -230,19 +254,21 @@ function problems(text: string): Counted | null {
 }
 
 function bareStepped(text: string): Counted | null {
-  const m = new RegExp(`(?<![\\d.])${N}\\s*(?:${DASH}|to)\\s*${N}\\s*\\(?,?\\s*${EVERY}`, 'i').exec(
-    text,
-  );
-  const got = m && expandList(m[0]);
-  return m && got
-    ? {
-        unitKind: 'problem',
-        units: got.labels,
-        looksLike: got.full,
-        start: m.index,
-        end: m.index + m[0].length,
-      }
-    : null;
+  for (const m of text.matchAll(new RegExp(`(?<![\\d.])${LIST}`, 'gi'))) {
+    // "1-29 odd" can only be problems. A bare "1-29" could be anything.
+    if (!new RegExp(`${DASH}|\\bto\\b`).test(m[0])) continue;
+    if (!/\b(?:odds?|evens?|every|eoo|multiples)\b/i.test(m[0])) continue;
+    const got = expandList(m[0]);
+    if (!got) continue;
+    return {
+      unitKind: 'problem',
+      units: got.labels,
+      looksLike: got.full,
+      start: m.index,
+      end: m.index + m[0].trimEnd().length,
+    };
+  }
+  return null;
 }
 
 const PAGE_LEAD = '\\b(?:pp|pgs?|pages?|p)\\b\\.?\\s*';
@@ -315,7 +341,7 @@ const KINDS: [Kind, RegExp][] = [
 
 /** Looks at the title and the instructions together. Positions count in `title + "\n" + text`. */
 export function finePrint(title: string, text = ''): FinePrint {
-  const all = text ? `${title}\n${text}` : title;
+  const all = (text ? `${title}\n${text}` : title).slice(0, MAX_READ);
   const out: FinePrint = { kind: 'other', units: [], flags: [], evidence: [] };
 
   for (const [flag, re] of FLAGS) {
@@ -354,10 +380,20 @@ export function finePrint(title: string, text = ''): FinePrint {
   const mins = /\b(?:for|about|at least|spend|~)?\s*(\d{1,3})\s*[- ]?(?:min(?:ute)?s?)\b/i.exec(
     all,
   );
+  const hours =
+    /\b(?:for|spend|about|at least|approx(?:imately)?)\s+(an?|half an|one|two|three|[1-5](?:\.5)?)\s*[- ]?(?:hours?|hrs?)\b/i.exec(
+      all,
+    );
   const minutes = Number(mins?.[1] ?? 0);
   if (mins && minutes >= 5 && minutes <= 300) {
     out.givenMinutes = minutes;
     out.evidence.push({ start: mins.index, end: mins.index + mins[0].length, what: 'minutes' });
+  }
+
+  if (hours && !out.givenMinutes) {
+    const w = (hours[1] ?? '').toLowerCase();
+    out.givenMinutes = 60 * (w === 'half an' ? 0.5 : w.startsWith('a') ? 1 : toCount(w));
+    out.evidence.push({ start: hours.index, end: hours.index + hours[0].length, what: 'minutes' });
   }
 
   const reading = /\b(read|reading|annotate|skim|review|notes?|outline|study|finish)\b/i.test(all);
@@ -381,6 +417,14 @@ export function finePrint(title: string, text = ''): FinePrint {
     if (counted.looksLike && counted.looksLike !== counted.units.length)
       out.looksLike = counted.looksLike;
     out.evidence.push({ start: counted.start, end: counted.end, what: 'units' });
+  }
+
+  if (
+    words &&
+    out.words &&
+    /^\s*(?:each|per|apiece)\b/i.test(all.slice(words.index + words[0].length))
+  ) {
+    if (out.unitKind === 'problem' || out.unitKind === 'question') out.words *= out.units.length;
   }
 
   out.kind = out.flags.includes('quiz')

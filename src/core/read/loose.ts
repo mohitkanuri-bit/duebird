@@ -9,7 +9,8 @@ const SUBJECT =
   /^(?:ap |ib |honou?rs |h )?(?:bio(?:logy)?|chem(?:istry)?|phys(?:ics)?|math(?:s|ematics)?|alg(?:ebra)?(?: [12i]+)?|geo(?:metry|graphy)?|pre-?calc(?:ulus)?|calc(?:ulus)?(?: [abc]+)?|stat(?:s|istics)?|eng(?:lish)?(?: \d+)?|lit(?:erature)?|lang|hist(?:ory)?|apush|us history|world history|gov(?:ernment)?|econ(?:omics)?|psych(?:ology)?|spanish|french|german|latin|mandarin|chinese|japanese|hindi|art|music|band|choir|drama|pe|health|cs|comp ?sci|computer science|science|sci|civics|religion|pt)\b/i;
 const WORK =
   /\b(read|write|finish|complete|do|study|essay|worksheet|ws|hw|homework|lab|project|quiz|test|exam|problems?|questions?|sheet|packet|notes|journal|presentation|bring|sign(?:ed)?|due|annotate|review)\b/i;
-const HEAD = /^(?:homework|hw|assignments?|to-?do|due|this week|for tomorrow)\s*:?$/i;
+const HEAD =
+  /^(?:homework|hw|assignments?|to-?do|due|(?:this|next|last) week|later|for tomorrow)\s*:?$/i;
 const LEAD =
   /^(?:[-•*▪◦☐]|\d{1,2}[.)])\s*|^(?:also|and|oh|btw|then|plus|ok so|so|we have|theres|there's|dont forget|don't forget)\b[,: ]*/i;
 
@@ -33,6 +34,31 @@ export function splitClass(line: string, classes: string[]): { className: string
   return { className: '', rest: line };
 }
 
+/** "Essay due Friday, quiz Wed" is two jobs. Split only when every part has work and a date of its own. */
+function jobsIn(line: string, ctx: ReadContext): string[] {
+  const dates = { now: ctx.now, dayFirst: ctx.dayFirst };
+  const bits = line.split(/(\s*[,;]\s+|\.\s+|\s+and\s+)/i);
+  const jobs: string[] = [];
+  let open = '';
+  for (const bit of bits) {
+    open += bit;
+    if (/[a-z\d]/i.test(bit) && !/^\s*and\s*$/i.test(bit) && findDate(open, dates)) {
+      jobs.push(open);
+      open = '';
+    }
+  }
+  if (jobs.length < 2) return [line];
+  jobs[jobs.length - 1] += open;
+  const tidy = jobs.map((j) => j.replace(/^(?:\s*[,;.]\s*|\s*and\s+)+/i, '').trim());
+  const real = tidy.every((j) => {
+    const f = findDate(j, dates);
+    return f && /[a-z]{3}/i.test(withoutDate(j, f));
+  });
+  return real ? tidy : [line];
+}
+
+const MAX_LINE = 1500;
+
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function readLoose(text: string, ctx: ReadContext, source: SourceId = 'text'): Page {
@@ -54,7 +80,7 @@ export function readLoose(text: string, ctx: ReadContext, source: SourceId = 'te
     waiting = null;
   };
   for (const raw of text.split(/\r?\n/)) {
-    let line = raw.trim().replace(/\s+/g, ' ');
+    let line = raw.slice(0, MAX_LINE).trim().replace(/\s+/g, ' ');
     if (!line || HEAD.test(line)) continue;
     for (let i = 0; i < 3 && LEAD.test(line); i++) line = line.replace(LEAD, '').trim();
     if (!line) continue;
@@ -66,6 +92,15 @@ export function readLoose(text: string, ctx: ReadContext, source: SourceId = 'te
     ) {
       flush();
       className = bare;
+      continue;
+    }
+    const jobs = jobsIn(own.rest, ctx);
+    if (jobs.length > 1) {
+      flush();
+      for (const job of jobs) {
+        const f = findDate(job, { now: ctx.now, dayFirst: ctx.dayFirst });
+        if (f) add(withoutDate(job, f), own.className || className, f.due);
+      }
       continue;
     }
     const found = findDate(own.rest, { now: ctx.now, dayFirst: ctx.dayFirst });

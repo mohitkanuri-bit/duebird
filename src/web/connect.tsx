@@ -10,7 +10,7 @@ const KEY = 'duebird.connect';
 const URL_ = 'http://127.0.0.1:47111/sync';
 const EVERY = 4000;
 
-export type Link = 'off' | 'connecting' | 'on' | 'refused' | 'unreachable';
+export type Link = 'off' | 'connecting' | 'on' | 'refused' | 'locked' | 'unreachable';
 let link: Link = 'off';
 let raw: unknown = [];
 const settled = new Set<string>();
@@ -36,7 +36,12 @@ async function sync(state: State): Promise<void> {
     if (r.ok) {
       raw = ((await r.json()) as { proposals?: unknown }).proposals ?? [];
       next = 'on';
-    } else next = 'refused';
+    } else if (r.status === 429) next = 'locked';
+    else {
+      // Asking again with a wrong code would only lock out the right one.
+      if (r.status === 401 && saved() === code) box.remove(KEY);
+      next = 'refused';
+    }
   } catch {
     // Not running, not allowed by the browser, or blocked. The page says which steps to check.
     next = 'unreachable';
@@ -60,7 +65,8 @@ function useLink(): Link {
 export function KeepConnected({ state }: { state: State }) {
   useEffect(() => {
     void sync(state);
-    const t = setInterval(() => document.visibilityState === 'visible' && void sync(state), EVERY);
+    // Also while hidden, so the AI app does not think the page was closed. Browsers slow it down there.
+    const t = setInterval(() => void sync(state), EVERY);
     return () => clearInterval(t);
   }, [state]);
   return null;
@@ -122,6 +128,7 @@ const SAY: Record<Link, string> = {
   connecting: 'Connecting...',
   on: 'Connected. Ask your AI app "what\'s due tonight?"',
   refused: 'That code is not right. Ask your AI app for the Duebird code.',
+  locked: 'Too many wrong codes. This goes on by itself in a minute.',
   unreachable:
     'No answer. Check that your AI app is open, and allow this page to reach apps on your device if the browser asks. Safari does not allow it.',
 };
@@ -181,7 +188,7 @@ export function ConnectSetup({ state }: { state: State }) {
           </li>
         </ol>
       </details>
-      {status !== 'off' && <p role="status">{SAY[status]}</p>}
+      {status !== 'off' && (paired || status === 'refused') && <p role="status">{SAY[status]}</p>}
       {paired && (
         <button
           type="button"

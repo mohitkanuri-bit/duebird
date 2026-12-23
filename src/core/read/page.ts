@@ -24,6 +24,8 @@ export interface Page {
   unread: string[];
   /** Old finished work that was left out. */
   skipped: number;
+  /** Something the student must know before trusting this. Set together with covers = null. */
+  warning?: string;
   /** The page itself says there is no work. */
   saysEmpty: boolean;
 }

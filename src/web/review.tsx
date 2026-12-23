@@ -4,7 +4,7 @@ import { ingest } from '../core/ingest.ts';
 import { findClass } from '../core/match.ts';
 import type { Sighting, State } from '../core/model.ts';
 import { checkOf, type Page } from '../core/read/index.ts';
-import { dateOf, sayDue, type Wall } from '../core/time.ts';
+import { dateOf, isIsoDate, sayDue, type Wall } from '../core/time.ts';
 import { update } from './db.ts';
 import { toast } from './ui.tsx';
 
@@ -124,6 +124,7 @@ export function Review({
             )}
           </div>
         ))}
+      {page.warning && <p class="warn">{page.warning} This won't count as checked.</p>}
       {page.gaps.length > 0 && (
         <p class="warn">
           Closed on the page: {page.gaps.join(', ')}. Open {page.gaps.length === 1 ? 'it' : 'them'}{' '}
@@ -168,7 +169,7 @@ export function Review({
                         value={r.s.due?.date ?? ''}
                         onChange={(e) => {
                           const date = e.currentTarget.value;
-                          if (date) patch(r, { due: { ...r.s.due, date } });
+                          if (isIsoDate(date)) patch(r, { due: { ...r.s.due, date } });
                         }}
                       />
                     </div>

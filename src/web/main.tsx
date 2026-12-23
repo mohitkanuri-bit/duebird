@@ -1,6 +1,6 @@
 import '@fontsource-variable/bricolage-grotesque';
 import './style.css';
-import { render } from 'preact';
+import { Component, type ComponentChildren, render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { type Page, readAnything } from '../core/read/index.ts';
 import { type Wall, wallFromDate } from '../core/time.ts';
@@ -12,6 +12,7 @@ import {
   eraseAll,
   isSample,
   problem,
+  savedText,
   startSample,
   unreadableCopy,
   useDb,
@@ -22,7 +23,7 @@ import { MeView } from './me.tsx';
 import { Review } from './review.tsx';
 import { sampleState } from './sample.ts';
 import { TonightView } from './tonight.tsx';
-import { download, PREVIEW, Toasts } from './ui.tsx';
+import { download, PREVIEW, Toasts, Twice } from './ui.tsx';
 import { Welcome } from './welcome.tsx';
 import { WorkView } from './work.tsx';
 
@@ -136,12 +137,14 @@ function GrabView({
     if (!got) return null;
     // "Tomorrow" on the page counts from when the page was loaded.
     const at = wallFromDate(got.loadedAt);
-    return readAnything(got.text, {
+    const read = readAnything(got.text, {
       now: at,
       dayFirst: state.settings.dayFirst,
       url: got.url,
       classes: state.classes.map((c) => c.name),
     });
+    if (got.cut) read.covers = null;
+    return read;
   });
   if (!got || !page) {
     return (
@@ -188,8 +191,8 @@ function Trouble() {
   }
   return (
     <div class="trouble" role="alert">
-      <p>{p}</p>
-      {copy && (
+      <p>{p.text}</p>
+      {copy !== null && (
         <div class="actions">
           <button
             type="button"
@@ -198,20 +201,66 @@ function Trouble() {
           >
             Save a copy of it
           </button>
-          <button type="button" class="plain" onClick={eraseAll}>
-            Start over
-          </button>
+          <Twice first="Start over" then="Really delete that list" onSure={eraseAll} />
         </div>
       )}
     </div>
   );
 }
 
+/** If something breaks while drawing, the student still gets their list out. */
+class Safe extends Component<{ children: ComponentChildren }, { failed: boolean }> {
+  override state = { failed: false };
+  static override getDerivedStateFromError = () => ({ failed: true });
+  override componentDidCatch(e: unknown) {
+    console.error(e);
+  }
+  override render() {
+    if (!this.state.failed) return this.props.children;
+    const saved = savedText();
+    return (
+      <main class="paper top">
+        <h1>Something broke</h1>
+        <p>
+          Your list is still saved on this device. Reload the page. If this comes back, save a copy.
+        </p>
+        <div class="actions">
+          <button type="button" class="main" onClick={() => location.reload()}>
+            Reload
+          </button>
+          {saved && (
+            <button
+              type="button"
+              class="soft"
+              onClick={() => download('duebird-backup.json', saved, 'application/json')}
+            >
+              Save a copy
+            </button>
+          )}
+          <Twice
+            first="Start over"
+            then="Really delete my list"
+            onSure={() => {
+              eraseAll();
+              location.reload();
+            }}
+          />
+        </div>
+      </main>
+    );
+  }
+}
+
 const root = document.getElementById('app');
 if (!root) throw new Error('The page is missing its #app element.');
 // The preview opens on the sample week.
 if (PREVIEW) startSample(sampleState(wallFromDate(new Date())));
-render(<App />, root);
+render(
+  <Safe>
+    <App />
+  </Safe>,
+  root,
+);
 
 if ('serviceWorker' in navigator && !PREVIEW && import.meta.env.PROD && isSecureContext) {
   navigator.serviceWorker

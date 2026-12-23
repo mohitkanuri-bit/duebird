@@ -1,4 +1,4 @@
-import { joinItems, keepApart, recordCheck } from '../core/ingest.ts';
+import { joinClasses, joinItems, keepApart, recordCheck } from '../core/ingest.ts';
 import type { SourceId, State } from '../core/model.ts';
 import { SOURCE_NAME, shortClass } from '../core/model.ts';
 import { dateOf, sayDue, sayTime, timeOf, type Wall } from '../core/time.ts';
@@ -33,7 +33,7 @@ export function ReasonRow({
   r: Reason;
   state: State;
   now: Wall;
-  open: (id: string) => void;
+  open: (id: string, edit?: boolean) => void;
 }) {
   const className = (id: string) => shortClass(state.classes.find((c) => c.id === id)?.name ?? '');
   const today = dateOf(now);
@@ -142,7 +142,7 @@ export function ReasonRow({
           </p>
           <div class="actions">
             {r.views[0] && (
-              <button type="button" class="soft" onClick={() => open(r.views[0]?.id ?? '')}>
+              <button type="button" class="soft" onClick={() => open(r.views[0]?.id ?? '', true)}>
                 Set a date
               </button>
             )}
@@ -180,21 +180,7 @@ export function ReasonRow({
                 <button
                   type="button"
                   class="plain"
-                  onClick={() =>
-                    changeItem(v.id, (i) => ({
-                      ...i,
-                      sightings: [
-                        ...i.sightings,
-                        {
-                          source: 'hand',
-                          title: v.title,
-                          className: v.className,
-                          status: 'open',
-                          seenAt: clock(),
-                        },
-                      ],
-                    }))
-                  }
+                  onClick={() => changeItem(v.id, (i) => ({ ...i, stillOpen: true }))}
                 >
                   Not yet
                 </button>
@@ -206,7 +192,13 @@ export function ReasonRow({
     case 'conflict':
       return (
         <li>
-          <p>{r.view.title}: one place says finished, another says missing.</p>
+          <p>
+            {r.view.title}: one place says finished, another
+            {r.view.conflict?.missing.status === 'open'
+              ? ' says it is still open'
+              : ' says missing'}
+            .
+          </p>
           <div class="actions">
             <button type="button" class="soft" onClick={() => open(r.view.id)}>
               See both
@@ -217,6 +209,30 @@ export function ReasonRow({
               onClick={() => changeItem(r.view.id, (i) => ({ ...i, letGo: true }))}
             >
               It's sorted out
+            </button>
+          </div>
+        </li>
+      );
+    case 'same-class':
+      return (
+        <li>
+          <p>
+            Are "{r.a.name}" and "{r.b.name}" the same class?
+          </p>
+          <div class="actions">
+            <button
+              type="button"
+              class="soft"
+              onClick={() => update((s) => joinClasses(s, r.a.id, r.b.id))}
+            >
+              Same class
+            </button>
+            <button
+              type="button"
+              class="plain"
+              onClick={() => update((s) => keepApart(s, r.a.id, r.b.id))}
+            >
+              Two classes
             </button>
           </div>
         </li>

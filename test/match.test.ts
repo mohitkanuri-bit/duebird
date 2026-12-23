@@ -10,7 +10,7 @@ const verdict = (a: string, b: string, da = '2026-10-15', db = da) =>
 
 describe('the same work under two names', () => {
   it.each([
-    ['Unit 3 HW 2', 'HW 2 - Unit 3 Stoich'],
+    ['Unit 3 HW 2', 'Homework 2 (Unit 3)'],
     ['Read Ch. 1-5', 'Read Chapters 1-5 (QUIZ)'.replace(' (QUIZ)', '')],
     ['Worksheet 4.2', 'WS 4.2'],
     ['Cell Membrane Lab', 'cell membrane lab'],
@@ -23,10 +23,14 @@ describe('the same work under two names', () => {
   it.each([
     ['HW 2', 'HW 3'],
     ['Unit 3 HW 2', 'Unit 3 HW 4'],
+    ['Ch 4 worksheet part A', 'Ch 4 worksheet part B'],
     ['Lab safety', 'Vocabulary list'],
   ])('%s is not %s', (a, b) => expect(verdict(a, b)).toBe('different'));
 
   it.each([
+    ['Unit 3 HW 2', 'HW 2 - Unit 3 Stoich'],
+    ['Unit 3 Homework', 'Unit 3 Homework 2'],
+    ['Unit 3 Vocab', 'Unit 3 Vocab Sentences'],
     ['Essay draft', 'Essay peer review'],
     ['Lab 3 prelab', 'Lab 3 report'],
     ['Unit 2 review', 'Unit 2 test'],

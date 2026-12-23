@@ -1,5 +1,14 @@
-import { alike, findClass, normal, pairKey, words } from './match.ts';
-import { type Check, FEEDS, type Item, type Klass, type Sighting, type State } from './model.ts';
+import { alike, findClass, normal, pairKey, sure, words } from './match.ts';
+import {
+  type Check,
+  FEEDS,
+  type Item,
+  isDone,
+  isSettled,
+  type Klass,
+  type Sighting,
+  type State,
+} from './model.ts';
 import { dateOf, daysBetween, type Wall } from './time.ts';
 
 export interface IngestResult {
@@ -20,7 +29,14 @@ function nextId(prefix: string, used: Set<string>): string {
   return `${prefix}${n}`;
 }
 
-const OTHER = 'No class yet';
+export const NO_CLASS = 'No class yet';
+
+/**
+ * Finished work may only absorb other work, or be absorbed, when title and date are the same.
+ * Anything less would let an old "turned in" hide something that is still to do.
+ */
+const mayJoin = (i: Item, s: Sighting) =>
+  isSettled(i) || isDone(s) ? i.sightings.some((x) => sure(x, s)) : true;
 
 /** Adds what a page said to the list. Never removes work and never changes what the student did. */
 export function ingest(
@@ -36,7 +52,7 @@ export function ingest(
   const touched = new Set<string>();
 
   const classFor = (s: Sighting): Klass => {
-    const name = s.className.trim() || OTHER;
+    const name = s.className.trim() || NO_CLASS;
     const found = findClass(next.classes, name, s.source);
     if (found) return found;
     const made: Klass = { id: nextId('c', classIds), name, aliases: [] };
@@ -56,6 +72,12 @@ export function ingest(
         own.sightings.find((x) => x.source === s.source);
       if (old) {
         if (old.due && s.due && old.due.date !== s.due.date) res.moved.push(own.id);
+        if (s.due && (old.due?.date !== s.due.date || old.due.time !== s.due.time)) {
+          // The teacher changed it, so what the student set for the old date no longer holds.
+          delete own.edits.due;
+          delete own.noDate;
+          if (s.due.date >= dateOf(now)) delete own.letGo;
+        }
         // A list page carries no instructions; keep the ones a detail page gave earlier.
         Object.assign(old, { ...old, ...s, ...(s.text ? {} : old.text ? { text: old.text } : {}) });
         touched.add(`${own.id}:${s.source}`);
@@ -71,13 +93,15 @@ export function ingest(
         i,
         l: i.sightings.map((x) => alike(x, s)).toSorted((a, b) => b.score - a.score)[0],
       }))
-      .filter((m) => m.l?.verdict === 'same')
+      .filter((m) => m.l?.verdict === 'same' && mayJoin(m.i, s))
       .toSorted((a, b) => (b.l?.score ?? 0) - (a.l?.score ?? 0));
     const [best, second] = matches;
     // Two equally good homes means we do not know.
     const clear = best && (!second || (best.l?.score ?? 0) - (second.l?.score ?? 0) > 0.05);
     if (best && clear) {
       best.i.sightings.push({ ...s });
+      const set = best.i.edits.due;
+      if (set && s.due && s.due.date < set.date) delete best.i.edits.due;
       touched.add(`${best.i.id}:${s.source}`);
       res.joined.push(best.i.id);
       continue;
@@ -91,6 +115,8 @@ export function ingest(
       edits: {},
       notes: [],
     };
+    // New work in a class the student dropped means the class is not over.
+    if (klass.retired && !isDone(s) && s.due && s.due.date >= dateOf(now)) delete klass.retired;
     next.items.push(item);
     touched.add(`${item.id}:${s.source}`);
     res.added.push(item.id);
@@ -113,15 +139,17 @@ function findOwn(items: Item[], s: Sighting, now: Wall): Item | undefined {
   const sameDate = sameTitle.filter((i) =>
     i.sightings.some((x) => x.source === s.source && x.due?.date === s.due?.date),
   );
+  // Typing a finished thing again means there is more of it.
+  if (s.source === 'hand') return sameDate.find((i) => !isSettled(i));
   if (sameDate[0]) return sameDate[0];
   // "Warm-up" comes back every week. A new date only means "moved" when the old one is still ahead,
   // close by, and the title says more than one word. Otherwise it is new work, which is the safe mistake.
   const only = sameTitle.length === 1 ? sameTitle[0] : undefined;
   const x = only?.sightings.find((y) => y.source === s.source);
-  if (!only || !x) return undefined;
+  if (!only || !x || isSettled(only)) return undefined;
   if (!x.due || !s.due) return only;
   const gap = Math.abs(daysBetween(x.due.date, s.due.date));
-  const ahead = x.due.date > dateOf(now) && !only.finishedAt;
+  const ahead = x.due.date > dateOf(now);
   return ahead && gap <= 7 && words(s.title).length >= 2 ? only : undefined;
 }
 
@@ -133,6 +161,8 @@ export function recordCheck(state: State, check: Check): void {
     state.checks.push(check);
     return;
   }
+  // A page loaded long before the last check knows less than that check.
+  if (check.at < old.at - 30) return;
   // Classroom closes one section when another opens, so two reads close together add up.
   const recent = check.by === 'page' && old.by === 'page' && check.at - old.at <= 30;
   const gaps = recent ? check.gaps.filter((g) => old.gaps.includes(g)) : check.gaps;
@@ -154,6 +184,40 @@ export function joinItems(state: State, keep: string, drop: string): State {
   if (!a.finishedAt && b.finishedAt) a.finishedAt = b.finishedAt;
   next.items = next.items.filter((i) => i !== b);
   return next;
+}
+
+/** Puts one piece of work in a class, by name. Makes the class when it is new. */
+export function moveToClass(state: State, id: string, name: string): State {
+  const next = structuredClone(state);
+  const item = next.items.find((i) => i.id === id);
+  if (!item || !name.trim()) return state;
+  let klass = findClass(next.classes, name, 'hand');
+  if (!klass) {
+    klass = {
+      id: nextId('c', new Set(next.classes.map((c) => c.id))),
+      name: name.trim(),
+      aliases: [],
+    };
+    next.classes.push(klass);
+  }
+  item.classId = klass.id;
+  return next;
+}
+
+export function renameClass(state: State, id: string, name: string): State {
+  return {
+    ...state,
+    classes: state.classes.map((k) =>
+      k.id === id
+        ? {
+            ...k,
+            name,
+            // Work without a class is not all from the class this one became.
+            aliases: k.name === NO_CLASS ? k.aliases : [...new Set([...k.aliases, k.name])],
+          }
+        : k,
+    ),
+  };
 }
 
 export function keepApart(state: State, a: string, b: string): State {
@@ -201,7 +265,9 @@ export function joinClasses(state: State, keep: string, drop: string): State {
       (i) =>
         i.classId === keep &&
         !i.sightings.some((x) => item.sightings.some((y) => x.source === y.source)) &&
-        i.sightings.some((x) => item.sightings.some((y) => alike(x, y).verdict === 'same')),
+        i.sightings.some((x) => item.sightings.some((y) => alike(x, y).verdict === 'same')) &&
+        item.sightings.some((y) => mayJoin(i, y)) &&
+        (!isSettled(item) || i.sightings.some((x) => mayJoin(item, x))),
     );
     next.items.push(item);
     const twin = twins.length === 1 ? twins[0] : undefined;

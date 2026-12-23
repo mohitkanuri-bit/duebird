@@ -7,10 +7,41 @@ import type { Page, ReadContext } from './page.ts';
 
 export type { Page, ReadContext } from './page.ts';
 
-const MAX_TEXT = 2_000_000;
+const MAX_TEXT = 5_000_000;
+/** More than any school year. Keeps a huge calendar from slowing every visit. */
+const MAX_ITEMS = 500;
+
+/** Only a real Classroom address may say what a page is, or become a link. */
+function classroomUrl(url: string | undefined): string | undefined {
+  if (!url || !URL.canParse(url)) return undefined;
+  const u = new URL(url);
+  return u.protocol === 'https:' && u.host === 'classroom.google.com' ? u.href : undefined;
+}
 
 /** Works out what a text is and reads it. */
-export function readAnything(text: string, ctx: ReadContext): Page {
+export function readAnything(text: string, from: ReadContext): Page {
+  const { url: address, ...rest } = from;
+  const url = classroomUrl(address);
+  const p = readText(text, url ? { ...rest, url } : rest);
+  if (text.length > MAX_TEXT) {
+    p.covers = null;
+    p.warning = 'That was too long to read to the end, so some work may be missing.';
+  }
+  if (p.sightings.length > MAX_ITEMS) {
+    // The nearest deadlines matter most. Work without a date comes first, so it is not lost.
+    const near = p.sightings.toSorted((a, b) =>
+      (a.due?.date ?? '').localeCompare(b.due?.date ?? ''),
+    );
+    const last = near[MAX_ITEMS - 1]?.due?.date;
+    p.skipped += near.length - MAX_ITEMS;
+    p.sightings = near.slice(0, MAX_ITEMS);
+    p.covers = null;
+    p.warning = `That holds more than ${MAX_ITEMS} pieces of work. ${last ? `Everything up to ${last} was read.` : 'Only the first ones were read.'}`;
+  }
+  return p;
+}
+
+function readText(text: string, ctx: ReadContext): Page {
   const t = text
     .slice(0, MAX_TEXT)
     .replace(/\u00a0/g, ' ')

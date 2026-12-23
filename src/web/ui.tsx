@@ -2,24 +2,100 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { Quote } from '../core/model.ts';
 import { SOURCE_NAME } from '../core/model.ts';
-import { undo } from './db.ts';
+import { isClock, isIsoDate } from '../core/time.ts';
+import { lastChange, problem, undo } from './db.ts';
 
 interface Toast {
   text: string;
-  undo: boolean;
+  /** The change this message is about. */
+  change: ReturnType<typeof lastChange>;
 }
 /** The preview runs inside another app, where links with data and downloads do not work. */
 export const PREVIEW = import.meta.env.MODE === 'preview';
 
 let show: ((t: Toast) => void) | null = null;
-export const toast = (text: string, canUndo = false) => show?.({ text, undo: canUndo });
+/** With `canUndo`, the message reports a change to the list, so it stays silent when that was not saved. */
+export const toast = (text: string, canUndo = false) => {
+  if (canUndo && problem()) return;
+  show?.({ text, change: canUndo ? lastChange() : null });
+};
+
+/** After the button that had the focus is gone, the headline takes it, not the top of the page. */
+export const focusTop = () =>
+  requestAnimationFrame(() => {
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const h = document.querySelector('h1');
+    h?.setAttribute('tabindex', '-1');
+    h?.focus({ preventScroll: true });
+  });
+
+/** A button that has to be pressed twice. */
+export function Twice({
+  first,
+  then,
+  onSure,
+}: {
+  first: string;
+  then: string;
+  onSure: () => void;
+}) {
+  const [sure, setSure] = useState(false);
+  return (
+    <button
+      type="button"
+      class="plain"
+      onBlur={() => setSure(false)}
+      onClick={() => {
+        if (sure) onSure();
+        setSure(!sure);
+      }}
+    >
+      {sure ? then : first}
+    </button>
+  );
+}
+
+/** A date or time box that saves when it is left, not after every key. */
+export function Later({
+  label,
+  type,
+  value,
+  onSet,
+}: {
+  label: string;
+  type: 'date' | 'time';
+  value: string;
+  onSet: (v: string) => void;
+}) {
+  const [v, setV] = useState(value);
+  useEffect(() => setV(value), [value]);
+  return (
+    <label>
+      {label}
+      <input
+        type={type}
+        value={v}
+        {...(type === 'date' ? { min: '2000-01-01', max: '2099-12-31' } : {})}
+        onInput={(e) => setV(e.currentTarget.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur();
+        }}
+        onBlur={() => {
+          if (v === value) return;
+          if (v === '' ? type === 'time' : type === 'time' ? isClock(v) : isIsoDate(v)) onSet(v);
+          else setV(value);
+        }}
+      />
+    </label>
+  );
+}
 
 export function Toasts() {
   const [t, set] = useState<Toast | null>(null);
   show = set;
   useEffect(() => {
     if (!t) return;
-    const id = setTimeout(() => set(null), t.undo ? 8000 : 4500);
+    const id = setTimeout(() => set(null), t.change ? 8000 : 4500);
     return () => clearTimeout(id);
   }, [t]);
   return (
@@ -27,12 +103,16 @@ export function Toasts() {
       {t && (
         <div class="toast">
           <span>{t.text}</span>
-          {t.undo && (
+          {t.change && t.change === lastChange() && (
             <button
               type="button"
               onClick={() => {
-                undo();
-                set(null);
+                const ok = undo(t.change);
+                set(
+                  ok
+                    ? null
+                    : { text: 'Changed in another tab since, so not undone.', change: null },
+                );
               }}
             >
               Undo

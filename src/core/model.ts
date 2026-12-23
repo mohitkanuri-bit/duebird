@@ -46,6 +46,8 @@ export interface Item {
   fraction?: number;
   finishedAt?: Wall;
   letGo?: boolean;
+  /** Past due, and the student said it is not handed in yet. */
+  stillOpen?: boolean;
   /** The student said there is no date. */
   noDate?: boolean;
   edits: { title?: string; due?: Due; units?: string[]; minutes?: number };
@@ -148,7 +150,7 @@ export interface View {
   units: string[];
   sources: SourceId[];
   finished: boolean;
-  /** One system says finished and another says missing. */
+  /** One system says finished and another says missing, or still open before the deadline. */
   conflict?: { done: Sighting | 'student'; missing: Sighting };
   /** Sources that give different dates. */
   dateClash?: { a: Sighting; b: Sighting };
@@ -158,6 +160,10 @@ export interface View {
 
 const TITLE_ORDER: SourceId[] = ['classroom', 'calendar', 'campus', 'text', 'hand', 'friend'];
 const DONE: Status[] = ['turned-in', 'graded', 'excused'];
+/** Finished in some system, by the student, or let go. */
+export const isSettled = (i: Item) =>
+  Boolean(i.finishedAt || i.letGo) || i.sightings.some((s) => DONE.includes(s.status));
+export const isDone = (s: Sighting) => DONE.includes(s.status);
 /** Infinite Campus stamps 11:59 pm on work that has no time of its own. */
 const isDefaultStamp = (s: Sighting) => s.source === 'campus' && s.due?.time === '23:59';
 
@@ -267,8 +273,14 @@ export function viewItem(item: Item, className: string, settings: Settings, now:
   // The student handed it in, and a page read after that still says missing.
   else if (missing && item.finishedAt && missing.seenAt > item.finishedAt) {
     out.conflict = { done: 'student', missing };
+  } else if (done && out.deadline !== undefined && out.deadline >= now) {
+    // Graded in one place and still open in the other, with time left. After the deadline an
+    // "assigned" that nobody closed is normal: the work was on paper.
+    const open = sightings.find((s) => FEEDS.includes(s.source) && s.status === 'open');
+    if (open) out.conflict = { done, missing: open };
   }
-  const says = sightings.some((s) => s.status === 'open' || s.status === 'missing');
+  const says =
+    item.stillOpen || sightings.some((s) => s.status === 'open' || s.status === 'missing');
   out.unsaid = !out.finished && !says && out.deadline !== undefined && out.deadline < now;
   return out;
 }

@@ -22,12 +22,13 @@ const ICON =
 const CHROME =
   /^(?:view all|view more|view less|show more|collapse|expand|all classes|to-?do|assigned|not accepting work|more options|main menu|google classroom|classroom|google apps|skip to main content|new|\d+ (?:class )?comments?|add class comment|calendar|enrolled|archived classes|settings)$/i;
 const STATUS: [RegExp, Status][] = [
-  [/^(?:turned in|turned in late|done late|completed|handed in|submitted)\b/i, 'turned-in'],
-  [/^(?:graded|returned)\b/i, 'graded'],
+  // Whole lines only: "Graded discussion 3" and "Missing pages worksheet" are titles.
+  [/^(?:turned in|turned in late|done late|completed|handed in|submitted)$/i, 'turned-in'],
+  [/^(?:graded|returned)$/i, 'graded'],
   [/^\d+(?:\.\d+)?\s*\/\s*\d+$/, 'graded'],
-  [/^excused\b/i, 'excused'],
-  [/^missing\b/i, 'missing'],
-  [/^(?:assigned|not turned in)\b/i, 'open'],
+  [/^excused$/i, 'excused'],
+  [/^missing$/i, 'missing'],
+  [/^(?:assigned|not turned in)$/i, 'open'],
 ];
 const LABEL = /^(?:(completed)\s+)?(assignment|quiz assignment|question|material)$/i;
 const EMPTY =
@@ -44,8 +45,12 @@ export function looksLikeClassroom(lines: string[], url = ''): 'list' | 'class' 
   const has = (w: string) => lines.some((l) => l.toLowerCase() === w);
   if (has('your work') && lines.some((l) => /^due |points?$|^no due date$/i.test(l))) return 'item';
   if (has('stream') && has('people') && lines.some((l) => LABEL.test(l))) return 'class';
+  // A teacher's own page can say "This week" and "Next week" too, so ask for a sign of Classroom:
+  // its tabs, its class filter, or the number it writes under each section.
   const sections = lines.filter(sectionOf).length;
-  if (sections >= 2 || (sections >= 1 && has('missing') && (has('assigned') || has('done'))))
+  const tabs = has('missing') && (has('assigned') || has('done'));
+  const counted = lines.filter((l, i) => sectionOf(l) && /^\d{1,3}$/.test(lines[i + 1] ?? ''));
+  if ((sections >= 1 && tabs) || (sections >= 2 && (has('all classes') || counted.length >= 2)))
     return 'list';
   return null;
 }
@@ -76,16 +81,19 @@ export function readClassroom(
 function readList(lines: string[], ctx: ReadContext): Page {
   const url = ctx.url ?? '';
   const names = new Set(lines.map(sectionOf).filter(Boolean));
-  const ahead = names.has('Next week') || names.has('Later') || names.has('No due date');
+  const ahead = names.has('Next week') || names.has('Later');
+  const behind = names.has('Last week') || names.has('Earlier');
   const mode = /\/a\/missing/.test(url)
     ? 'missing'
     : /\/a\/turned-in/.test(url)
       ? 'done'
       : /\/a\/not-turned-in/.test(url) || ahead
         ? 'open'
-        : names.has('Last week') || names.has('Earlier')
-          ? 'missing'
-          : 'open';
+        : names.has('Done early') || (behind && names.has('No due date'))
+          ? 'done'
+          : behind
+            ? 'missing'
+            : 'open';
   const out = page(
     'classroom',
     mode === 'missing'
@@ -96,7 +104,12 @@ function readList(lines: string[], ctx: ReadContext): Page {
   );
   // Only the to-do list shows what is coming, so only it counts as a check.
   if (mode === 'open') out.covers = 'all';
-  const dates: DateContext = { now: ctx.now, dayFirst: ctx.dayFirst, past: mode !== 'open' };
+  const dates: DateContext = {
+    now: ctx.now,
+    dayFirst: ctx.dayFirst,
+    past: mode !== 'open',
+    feed: true,
+  };
   const base: Status = mode === 'missing' ? 'missing' : mode === 'done' ? 'turned-in' : 'open';
 
   let section = '';
@@ -190,7 +203,7 @@ function readClass(lines: string[], ctx: ReadContext): Page {
     'classroom',
     className ? `Classwork page for ${className}` : 'Classroom classwork page',
   );
-  const dates: DateContext = { now: ctx.now, dayFirst: ctx.dayFirst };
+  const dates: DateContext = { now: ctx.now, dayFirst: ctx.dayFirst, feed: true };
   if (lines.some((l) => EMPTY.test(l))) out.saysEmpty = true;
   for (let i = 0; i < lines.length; i++) {
     const m = LABEL.exec(lines[i] ?? '');
@@ -227,6 +240,7 @@ function readClass(lines: string[], ctx: ReadContext): Page {
       ...(due ? { due } : {}),
     });
   }
+  if (lines.some((l) => /^view more$/i.test(l))) out.gaps.push('View more');
   if (className) out.covers = { className };
   return out;
 }
@@ -235,7 +249,7 @@ const idFrom = (url: string) => /\/(?:a|mc|sa)\/([\w-]+)\/details/.exec(url)?.[1
 
 function readItem(lines: string[], ctx: ReadContext): Page {
   const out = page('classroom', 'Classroom assignment');
-  const dates: DateContext = { now: ctx.now, dayFirst: ctx.dayFirst };
+  const dates: DateContext = { now: ctx.now, dayFirst: ctx.dayFirst, feed: true };
   const clean = lines.filter((l) => !ICON.test(l));
   const work = clean.findIndex((l) => /^your work$/i.test(l));
   const head = work < 0 ? clean : clean.slice(0, work);

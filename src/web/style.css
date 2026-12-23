@@ -750,6 +750,20 @@ pre {
   display: grid;
   gap: 1rem;
 }
+html {
+  /* The bar at the bottom must not cover what has the focus. */
+  scroll-padding-bottom: 6rem;
+}
+h1:focus {
+  outline: none;
+  box-shadow: none;
+}
+.ask {
+  flex: 1 1 100%;
+}
+.plain-list li {
+  min-width: 0;
+}
 .plain-list button {
   margin-top: 0.6rem;
 }

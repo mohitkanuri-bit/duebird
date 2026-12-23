@@ -85,8 +85,8 @@ describe('findings', () => {
   });
   it('writes a note that asks and does not accuse', () => {
     const s = student([
-      sees('classroom', 'Lab 2', { status: 'turned-in' }),
-      sees('campus', 'Lab 2', { status: 'missing' }),
+      sees('classroom', 'Lab 2', { due: { date: '2026-10-09' }, status: 'turned-in' }),
+      sees('campus', 'Lab 2', { due: { date: '2026-10-09' }, status: 'missing' }),
     ]);
     expect(texts(s)).toContain("The two don't match");
     const n = noteToTeacher(first(s), now);

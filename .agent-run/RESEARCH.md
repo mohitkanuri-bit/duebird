@@ -2,7 +2,7 @@
 
 ## Phase 1: decoded intent
 
-**What was asked:** one web page, open beta, that pulls school work from Infinite Campus and Google Classroom (either or both, depending on the teacher), pushes the student to actually do it, tracks how much is done, points to places to learn it, and connects to the student's own AI. Useful worldwide, with San Ramon Valley schools as the first real case. Explicitly _not_ a literal copy of the request: it needs a wow factor.
+**What was asked:** one web page, open beta, that pulls school work from Infinite Campus and Google Classroom (either or both, depending on the teacher), pushes the student to actually do it, tracks how much is done, points to places to learn it, and connects to the student's own AI. Useful worldwide, starting from one real school. Explicitly _not_ a literal copy of the request: it needs a wow factor.
 
 **The real problem:** at 9 pm a student cannot answer "what do I actually have to do, how long will it take, and what happens to it after I hand it in?" because the answer is split between systems that disagree.
 

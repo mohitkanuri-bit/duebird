@@ -6,8 +6,10 @@ import { type State, viewAll } from '../core/model.ts';
 import { readLoose } from '../core/read/loose.ts';
 import { logicalDay, sayDue, sayMinutes, type Wall } from '../core/time.ts';
 import { startSample, update } from './db.ts';
+import { Restore } from './me.tsx';
 import { sampleState } from './sample.ts';
 import { Sky } from './sky.tsx';
+import { focusTop, PREVIEW } from './ui.tsx';
 
 const EXAMPLES = [
   'chem p. 214 #1-29 odd due tomorrow',
@@ -28,6 +30,7 @@ export function Welcome({ state, now }: { state: State; now: Wall }) {
   const minutes = view && trial ? estimate(view, trial).left : 0;
   const add = () => {
     if (page?.sightings.length) update((x) => ingest(x, page.sightings, now).state);
+    focusTop();
   };
   return (
     <>
@@ -100,6 +103,16 @@ export function Welcome({ state, now }: { state: State; now: Wall }) {
                 {s.due ? `Due ${sayDue(s.due, logicalDay(now))}. ` : 'No date yet. '}
                 About {sayMinutes(minutes)}, until you try three and know better.
               </p>
+              {page && page.sightings.length > 1 && (
+                <p class="meta">
+                  Also{' '}
+                  {page.sightings
+                    .slice(1)
+                    .map((x) => x.title)
+                    .join(', ')}
+                  , each with its own date.
+                </p>
+              )}
               <button type="submit" class="main">
                 Put it on my list
               </button>
@@ -120,9 +133,12 @@ export function Welcome({ state, now }: { state: State; now: Wall }) {
               Copy your Google Classroom or Infinite Campus page and paste it. No sign-in, no app,
               no permission needed.
             </p>
-            <a class="soft" href="#add">
-              Paste a school page
-            </a>
+            <div class="actions">
+              <a class="soft" href="#add">
+                Paste a school page
+              </a>
+              {!PREVIEW && <Restore state={state} />}
+            </div>
           </div>
         </section>
         <p class="small">

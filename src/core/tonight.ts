@@ -3,11 +3,12 @@
  * The rule leans one way on purpose: a wrong "clear" costs a student far more than a wrong "not yet".
  */
 import { type Estimate, estimate } from './estimate.ts';
-import { openQuestions } from './match.ts';
+import { classQuestions, openQuestions } from './match.ts';
 import {
   type Check,
   FEEDS,
   type Item,
+  type Klass,
   type Settings,
   type SourceId,
   type State,
@@ -47,7 +48,8 @@ export type Reason =
   | { kind: 'undated'; views: View[] }
   | { kind: 'unsaid'; views: View[] }
   | { kind: 'conflict'; view: View }
-  | { kind: 'same'; a: Item; b: Item };
+  | { kind: 'same'; a: Item; b: Item }
+  | { kind: 'same-class'; a: Klass; b: Klass };
 
 export interface Plan {
   verdict: 'tonight' | 'almost' | 'clear';
@@ -87,7 +89,7 @@ export function lastSchoolEnd(now: Wall, s: Settings): Wall {
 
 /** Read since school last ended, and within the last day. */
 export const isFresh = (c: Check, now: Wall, s: Settings) =>
-  c.at >= lastSchoolEnd(now, s) && now - c.at <= DAY;
+  c.at >= lastSchoolEnd(now, s) && now - c.at <= DAY && c.at <= now + 5;
 
 function checkReasons(state: State, views: View[], now: Wall): Reason[] {
   const s = state.settings;
@@ -224,6 +226,7 @@ export function planTonight(state: State, now: Wall): Plan {
   for (const v of views)
     if (v.conflict && !v.item.letGo) reasons.push({ kind: 'conflict', view: v });
   for (const [a, b] of openQuestions(state)) reasons.push({ kind: 'same', a, b });
+  for (const [a, b] of classQuestions(state)) reasons.push({ kind: 'same-class', a, b });
   if (!s.hoursConfirmed) reasons.push({ kind: 'hours' });
 
   const need = tonight.reduce((n, j) => n + j.minutes, 0);

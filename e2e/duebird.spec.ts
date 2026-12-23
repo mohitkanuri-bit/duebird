@@ -102,10 +102,11 @@ test('a pasted Classroom page becomes the list, and counts as checked only when 
   await page.getByRole('button', { name: /Vocabulary sheet 3/ }).click();
   await page.getByRole('button', { name: 'Handed in' }).click();
   await expect(h1(page)).toHaveText('Almost clear.');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(h1(page)).toHaveText('One thing tonight.');
+  await page.getByRole('button', { name: 'Handed in' }).click();
   await page.getByRole('button', { name: "Yes, that's right" }).click();
   await expect(h1(page)).toHaveText("You're clear.");
-  await page.getByRole('button', { name: 'Undo' }).click();
-  await expect(h1(page)).toHaveText('Almost clear.');
 });
 
 test('the button reads a school page, frames included', async ({ page, context }) => {

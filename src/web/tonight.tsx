@@ -68,6 +68,7 @@ function Proof({ state, now }: { state: State; now: Wall }) {
 export function TonightView({ state, now }: { state: State; now: Wall }) {
   const p = planTonight(state, now);
   const [openId, setOpen] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
   const evening =
     now >= p.window.start && Number(timeOf(now).slice(0, 2)) >= 16
       ? 'tonight'
@@ -76,7 +77,8 @@ export function TonightView({ state, now }: { state: State; now: Wall }) {
         : 'today';
   const { mood, title, sub } = headline(p, evening);
   const jobs = [...p.tonight, ...p.late];
-  const open = (id: string) => {
+  const open = (id: string, edit = false) => {
+    setEditing(edit);
     setOpen(id);
     requestAnimationFrame(() =>
       document
@@ -95,7 +97,10 @@ export function TonightView({ state, now }: { state: State; now: Wall }) {
         type="button"
         class="head"
         aria-expanded={openId === j.view.id}
-        onClick={() => setOpen(openId === j.view.id ? null : j.view.id)}
+        onClick={() => {
+          setEditing(false);
+          setOpen(openId === j.view.id ? null : j.view.id);
+        }}
       >
         <span class="title">{j.view.title}</span>
         <span class="meta">
@@ -110,7 +115,9 @@ export function TonightView({ state, now }: { state: State; now: Wall }) {
         )}
         {j.why === 'no-room' && <span class="why">Not enough free time before it is due</span>}
       </button>
-      {openId === j.view.id && <ItemSheet view={j.view} state={state} now={now} />}
+      {openId === j.view.id && (
+        <ItemSheet view={j.view} state={state} now={now} editing={editing} />
+      )}
     </li>
   );
 

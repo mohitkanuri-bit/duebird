@@ -1,12 +1,12 @@
 import { useState } from 'preact/hooks';
-import { joinClasses } from '../core/ingest.ts';
+import { joinClasses, renameClass } from '../core/ingest.ts';
 import { type Settings, type State, viewAll } from '../core/model.ts';
 import { calendarFile } from '../core/remind.ts';
 import { parseState } from '../core/store.ts';
-import { dateOf, sayDay, type Wall } from '../core/time.ts';
+import { dateOf, isIsoDate, sayDay, type Wall } from '../core/time.ts';
 import { ConnectSetup } from './connect.tsx';
 import { eraseAll, isSample, replaceAll, update } from './db.ts';
-import { download, PREVIEW, toast } from './ui.tsx';
+import { download, PREVIEW, Twice, toast } from './ui.tsx';
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const setSettings = (change: Partial<Settings>) =>
@@ -41,24 +41,65 @@ function Range({
   );
 }
 
+/** Shows what would be replaced before it replaces anything. */
+export function Restore({ state }: { state: State }) {
+  const [found, setFound] = useState<State | null>(null);
+  const put = (s: State) => {
+    if (replaceAll(s)) toast('Backup restored', true);
+    setFound(null);
+  };
+  const open = async (f: File | undefined) => {
+    if (!f) return;
+    try {
+      const s = parseState(await f.text());
+      if (state.items.length) setFound(s);
+      else put(s);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'That file could not be read.');
+    }
+  };
+  if (found) {
+    return (
+      <div class="ask" role="alert">
+        <p>
+          Replace the {state.items.length} pieces of work here with the {found.items.length} in the
+          backup?
+        </p>
+        <div class="actions">
+          <button type="button" class="soft" onClick={() => put(found)}>
+            Replace my list
+          </button>
+          <button type="button" class="plain" onClick={() => setFound(null)}>
+            Keep what I have
+          </button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <label class="file">
+      Restore a backup
+      <input
+        type="file"
+        accept=".json,application/json"
+        onChange={(e) => {
+          const input = e.currentTarget;
+          void open(input.files?.[0]).finally(() => {
+            input.value = '';
+          });
+        }}
+      />
+    </label>
+  );
+}
+
 export function MeView({ state, now }: { state: State; now: Wall }) {
   const s = state.settings;
-  const [sure, setSure] = useState(false);
   const [dayOff, setDayOff] = useState('');
   const today = dateOf(now);
   const upcoming = viewAll(state, now).filter(
     (v) => !v.finished && !v.item.letGo && v.deadline !== undefined && v.deadline > now,
   );
-
-  const restore = async (f: File | undefined) => {
-    if (!f) return;
-    try {
-      replaceAll(parseState(await f.text()));
-      toast('Backup restored');
-    } catch (e) {
-      toast(e instanceof Error ? e.message : 'That file could not be read.');
-    }
-  };
 
   return (
     <main class="paper top">
@@ -103,7 +144,7 @@ export function MeView({ state, now }: { state: State; now: Wall }) {
           <button
             type="button"
             class="soft"
-            disabled={!dayOff}
+            disabled={!isIsoDate(dayOff)}
             onClick={() => {
               setSettings({ daysOff: [...new Set([...s.daysOff, dayOff])].toSorted() });
               setDayOff('');
@@ -193,15 +234,7 @@ export function MeView({ state, now }: { state: State; now: Wall }) {
                   value={c.name}
                   onChange={(e) => {
                     const name = e.currentTarget.value.trim();
-                    if (name)
-                      update((x) => ({
-                        ...x,
-                        classes: x.classes.map((k) =>
-                          k.id === c.id
-                            ? { ...k, name, aliases: [...new Set([...k.aliases, k.name])] }
-                            : k,
-                        ),
-                      }));
+                    if (name) update((x) => renameClass(x, c.id, name));
                   }}
                 />
                 <select
@@ -290,34 +323,15 @@ export function MeView({ state, now }: { state: State; now: Wall }) {
             >
               Save a backup
             </button>
-            <label class="file">
-              Restore a backup
-              <input
-                type="file"
-                accept=".json,application/json"
-                onChange={(e) => {
-                  const input = e.currentTarget;
-                  void restore(input.files?.[0]).finally(() => {
-                    input.value = '';
-                  });
-                }}
-              />
-            </label>
-            <button
-              type="button"
-              class="plain"
-              onClick={() => {
-                if (!sure) {
-                  setSure(true);
-                  return;
-                }
+            <Restore state={state} />
+            <Twice
+              first="Erase my list"
+              then="Really erase everything"
+              onSure={() => {
                 eraseAll();
-                setSure(false);
                 toast('Everything on this device is erased');
               }}
-            >
-              {sure ? 'Really erase everything' : 'Erase my list'}
-            </button>
+            />
           </div>
         </section>
       )}
