@@ -273,11 +273,17 @@ export function viewItem(item: Item, className: string, settings: Settings, now:
   // The student handed it in, and a page read after that still says missing.
   else if (missing && item.finishedAt && missing.seenAt > item.finishedAt) {
     out.conflict = { done: 'student', missing };
-  } else if (done && out.deadline !== undefined && out.deadline >= now) {
-    // Graded in one place and still open in the other, with time left. After the deadline an
-    // "assigned" that nobody closed is normal: the work was on paper.
-    const open = sightings.find((s) => FEEDS.includes(s.source) && s.status === 'open');
-    if (open) out.conflict = { done, missing: open };
+  } else if (out.finished) {
+    // Finished here, still open there, with time left: the most common way to lose a grade is doing the
+    // work and never pressing Turn in. After the deadline an "assigned" that nobody closed is normal,
+    // because the work was on paper.
+    const ahead = (s: Sighting) =>
+      s.due ? wall(s.due.date, s.due.time ?? settings.school.start) >= now : false;
+    const open = sightings.find((s) => FEEDS.includes(s.source) && s.status === 'open' && ahead(s));
+    const onPaper = flags.some((f) => f === 'paper' || f === 'in-class' || f === 'bring');
+    if (open && done) out.conflict = { done, missing: open };
+    else if (open && item.finishedAt && open.seenAt > item.finishedAt && !onPaper)
+      out.conflict = { done: 'student', missing: open };
   }
   const says =
     item.stillOpen || sightings.some((s) => s.status === 'open' || s.status === 'missing');

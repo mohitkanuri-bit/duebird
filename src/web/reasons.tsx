@@ -4,7 +4,7 @@ import { SOURCE_NAME, shortClass } from '../core/model.ts';
 import { dateOf, sayDue, sayTime, timeOf, type Wall } from '../core/time.ts';
 import type { Reason } from '../core/tonight.ts';
 import { changeItem, now as clock, update } from './db.ts';
-import { toast } from './ui.tsx';
+import { focusTop, toast } from './ui.tsx';
 
 export const go = (hash: string) => {
   location.hash = hash;
@@ -14,10 +14,11 @@ function looked(source: SourceId, scopes: string[]) {
   update((s) => {
     const next = structuredClone(s);
     for (const scope of scopes)
-      recordCheck(next, { source, scope, at: clock(), by: 'student', gaps: [] });
+      recordCheck(next, { source, scope, at: clock(), by: 'student', gaps: [] }, clock());
     return next;
   });
   toast('Noted, on your word', true);
+  focusTop();
 }
 
 const list = (names: string[]) =>
@@ -64,9 +65,10 @@ export function ReasonRow({
             <button
               type="button"
               class="soft"
-              onClick={() =>
-                update((s) => ({ ...s, settings: { ...s.settings, hoursConfirmed: true } }))
-              }
+              onClick={() => {
+                update((s) => ({ ...s, settings: { ...s.settings, hoursConfirmed: true } }));
+                focusTop();
+              }}
             >
               Yes, that's right
             </button>
@@ -258,7 +260,11 @@ export function ReasonRow({
             <button
               type="button"
               class="soft"
-              onClick={() => update((s) => joinItems(s, r.a.id, r.b.id))}
+              onClick={() => {
+                update((s) => joinItems(s, r.a.id, r.b.id));
+                toast('Joined into one', true);
+                focusTop();
+              }}
             >
               Same work
             </button>

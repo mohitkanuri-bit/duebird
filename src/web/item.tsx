@@ -445,11 +445,13 @@ function Edit({ view, state }: { view: View; state: State }) {
             if (classId !== '+') changeItem(view.id, (i) => ({ ...i, classId }));
           }}
         >
-          {state.classes.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
+          {state.classes
+            .filter((c) => !c.retired || c.id === view.classId)
+            .map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
           <option value="+">Another class...</option>
         </select>
       </label>

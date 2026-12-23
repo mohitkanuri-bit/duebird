@@ -61,7 +61,19 @@ export function ingest(
   };
 
   for (const s of sightings) {
-    const klass = classFor(s);
+    // The student may have moved it to another class. The same post is still the same post.
+    const moved = next.items.find((i) =>
+      i.sightings.some(
+        (x) =>
+          x.source === s.source &&
+          FEEDS.includes(s.source) &&
+          x.className === s.className &&
+          x.key === s.key &&
+          x.due?.date === s.due?.date &&
+          normal(x.title) === normal(s.title),
+      ),
+    );
+    const klass = next.classes.find((c) => c.id === moved?.classId) ?? classFor(s);
     const mine = next.items.filter(
       (i) => i.classId === klass.id && !touched.has(`${i.id}:${s.source}`),
     );
@@ -122,7 +134,7 @@ export function ingest(
     res.added.push(item.id);
   }
 
-  for (const c of checks) recordCheck(next, c);
+  for (const c of checks) recordCheck(next, c, now);
   return res;
 }
 
@@ -148,12 +160,16 @@ function findOwn(items: Item[], s: Sighting, now: Wall): Item | undefined {
   const x = only?.sightings.find((y) => y.source === s.source);
   if (!only || !x || isSettled(only)) return undefined;
   if (!x.due || !s.due) return only;
+  // Another system still has the old date. So this is next week's post under last week's title.
+  const { date } = s.due;
+  const elsewhere = only.sightings.some((y) => y !== x && y.due && y.due.date !== date);
+  if (elsewhere && FEEDS.includes(s.source)) return undefined;
   const gap = Math.abs(daysBetween(x.due.date, s.due.date));
   const ahead = x.due.date > dateOf(now);
   return ahead && gap <= 7 && words(s.title).length >= 2 ? only : undefined;
 }
 
-export function recordCheck(state: State, check: Check): void {
+export function recordCheck(state: State, check: Check, now: Wall): void {
   if (!FEEDS.includes(check.source) && check.by !== 'student') return;
   const i = state.checks.findIndex((c) => c.source === check.source && c.scope === check.scope);
   const old = state.checks[i];
@@ -162,12 +178,17 @@ export function recordCheck(state: State, check: Check): void {
     return;
   }
   // A page loaded long before the last check knows less than that check.
-  if (check.at < old.at - 30) return;
+  // Unless that check lies in the future: then the clock was wrong, or the student flew west.
+  const future = old.at > now + 5;
+  if (check.at < old.at - 30 && !future) return;
   // Classroom closes one section when another opens, so two reads close together add up.
   const recent = check.by === 'page' && old.by === 'page' && check.at - old.at <= 30;
   const gaps = recent ? check.gaps.filter((g) => old.gaps.includes(g)) : check.gaps;
-  state.checks[i] = { ...check, at: Math.max(check.at, old.at), gaps };
+  state.checks[i] = { ...check, at: future ? check.at : Math.max(check.at, old.at), gaps };
 }
+
+const lastDay = (i: Item) =>
+  i.edits.due?.date ?? i.sightings.reduce((d, s) => (s.due && s.due.date > d ? s.due.date : d), '');
 
 /** Two items are one piece of work after all. The first keeps its id. */
 export function joinItems(state: State, keep: string, drop: string): State {
@@ -175,13 +196,24 @@ export function joinItems(state: State, keep: string, drop: string): State {
   const a = next.items.find((i) => i.id === keep);
   const b = next.items.find((i) => i.id === drop);
   if (!a || !b || a === b) return state;
+  // "Finished" on yesterday's half says nothing about a half that is due later.
+  const [dayA, dayB] = [lastDay(a), lastDay(b)];
+  const finishedAt =
+    a.finishedAt && b.finishedAt
+      ? a.finishedAt
+      : a.finishedAt && dayA >= dayB
+        ? a.finishedAt
+        : b.finishedAt && dayB >= dayA
+          ? b.finishedAt
+          : undefined;
   a.sightings.push(...b.sightings);
   a.marks = { ...b.marks, ...a.marks };
   a.notes = [...a.notes, ...b.notes];
   a.added = Math.min(a.added, b.added);
   a.edits = { ...b.edits, ...a.edits };
   if (b.fraction && b.fraction > (a.fraction ?? 0)) a.fraction = b.fraction;
-  if (!a.finishedAt && b.finishedAt) a.finishedAt = b.finishedAt;
+  if (finishedAt) a.finishedAt = finishedAt;
+  else delete a.finishedAt;
   next.items = next.items.filter((i) => i !== b);
   return next;
 }
@@ -201,6 +233,7 @@ export function moveToClass(state: State, id: string, name: string): State {
     next.classes.push(klass);
   }
   item.classId = klass.id;
+  delete klass.retired;
   return next;
 }
 
@@ -254,6 +287,8 @@ export function joinClasses(state: State, keep: string, drop: string): State {
   const b = next.classes.find((c) => c.id === drop);
   if (!a || !b || a === b) return state;
   a.aliases = [...new Set([...a.aliases, b.name, ...b.aliases])];
+  // Two names, one class, and one of them is still taught.
+  if (!a.retired || !b.retired) delete a.retired;
   next.classes = next.classes.filter((c) => c !== b);
   const moving = next.items.filter((i) => i.classId === drop);
   next.items = next.items.filter((i) => i.classId !== drop);

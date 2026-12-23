@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { findDate } from '../src/core/dates.ts';
 import { estimate } from '../src/core/estimate.ts';
 import { finePrint } from '../src/core/fineprint.ts';
-import { ingest, recordCheck } from '../src/core/ingest.ts';
-import { classLikeness, findClass } from '../src/core/match.ts';
+import { ingest, joinClasses, joinItems, moveToClass, recordCheck } from '../src/core/ingest.ts';
+import { classLikeness, findClass, openQuestions } from '../src/core/match.ts';
 import { emptyState, type Sighting, type State, viewAll } from '../src/core/model.ts';
 import { checkOf, readAnything } from '../src/core/read/index.ts';
 import { readLoose } from '../src/core/read/loose.ts';
@@ -71,6 +71,73 @@ describe('finished work never hides new work', () => {
       sees('campus', 'Lab 2', { ...wed, status: 'graded' }),
     ]);
     expect(verdict(s)).toBe('almost');
+  });
+});
+
+describe('what the second audit found', () => {
+  const thu = { due: { date: '2026-10-15', time: '08:00' } };
+  it("next week's post under last week's title is new work", () => {
+    const s = more(student([sees('classroom', 'Weekly vocab', wed)]), [
+      sees('campus', 'Weekly vocab', wed),
+    ]);
+    expect(s.items).toHaveLength(1);
+    expect(more(s, [sees('classroom', 'Weekly vocab', thu)]).items).toHaveLength(2);
+  });
+  it('joining with a dropped class brings the class back', () => {
+    const s = student([
+      sees('classroom', 'Old', {
+        className: 'Biology A',
+        due: { date: '2026-10-01' },
+        status: 'graded',
+      }),
+      sees('classroom', 'Lab 9', { className: 'Biology B', ...wed }),
+    ]);
+    s.classes[0]!.retired = true;
+    expect(verdict(joinClasses(s, s.classes[0]!.id, s.classes[1]!.id))).toBe('tonight');
+    expect(verdict(moveToClass(s, s.items[1]!.id, 'Biology A'))).toBe('tonight');
+  });
+  it('a cut title does not swallow part 2', () => {
+    const t = 'Primary source analysis of the Industrial Revolution part';
+    const s = student([sees('classroom', `${t} 1`, wed)]);
+    const r = more(s, [sees('campus', `${t} 2`.slice(0, 50), wed)]);
+    expect(r.items).toHaveLength(2);
+    expect(openQuestions(r)).toHaveLength(1);
+  });
+  it('daily homework that is typed asks nothing', () => {
+    let s = student([], at('17:00', '2026-10-05'));
+    for (let d = 5; d < 10; d++) {
+      const day = at('18:00', `2026-10-0${d}`);
+      s = type(s, 'math hw due tomorrow', day);
+      expect(openQuestions(s)).toEqual([]);
+      s.items.at(-1)!.finishedAt = day;
+    }
+    expect(s.items).toHaveLength(5);
+  });
+  it('joining by hand does not finish work that is due later', () => {
+    const s = student([
+      sees('classroom', 'Lab', { due: { date: '2026-10-12' } }),
+      sees('campus', 'Lab', wed),
+    ]);
+    s.items[0]!.finishedAt = at('20:00', '2026-10-11');
+    expect(verdict(joinItems(s, s.items[0]!.id, s.items[1]!.id))).toBe('tonight');
+  });
+  it('done, but never turned in', () => {
+    const s = student([sees('classroom', 'Lab 9', wed)]);
+    s.items[0]!.finishedAt = at('17:45');
+    expect(verdict(s)).toBe('clear');
+    const again = more(s, [sees('classroom', 'Lab 9', { ...wed, seenAt: now })]);
+    expect(viewAll(again, now)[0]?.conflict).toMatchObject({
+      done: 'student',
+      missing: { status: 'open' },
+    });
+    expect(verdict(again)).toBe('almost');
+    expect(
+      verdict(more(s, [sees('classroom', 'Lab 9', { ...wed, seenAt: now, status: 'turned-in' })])),
+    ).toBe('clear');
+  });
+  it('work moved to another class is recognised there', () => {
+    const s = moveToClass(student([sees('classroom', 'Lab 9', wed)]), 'i1', 'Chemistry');
+    expect(more(s, [sees('classroom', 'Lab 9', wed)]).items).toHaveLength(1);
   });
 });
 
@@ -182,8 +249,13 @@ describe('pages that prove nothing', () => {
   });
   it('a page loaded before the last check', () => {
     const s = student([], now, [read('classroom', at('17:30'), { gaps: ['Next week'] })]);
-    recordCheck(s, read('classroom', at('12:00')));
+    recordCheck(s, read('classroom', at('12:00')), now);
     expect(s.checks[0]).toMatchObject({ at: at('17:30'), gaps: ['Next week'] });
+  });
+  it('a check from the future, after flying west', () => {
+    const s = student([], now, [read('classroom', at('21:00'))]);
+    recordCheck(s, read('classroom', now), now);
+    expect(s.checks[0]?.at).toBe(now);
   });
   it('a zero or a letter in the gradebook', () => {
     const row = (score: string) => ({
@@ -239,6 +311,10 @@ describe('dates', () => {
     ['Tom Sawyer essay Fri', '2026-10-16'],
     ['due Weds', '2026-10-14'],
     ['ws due tom', '2026-10-14'],
+    ['WS DUE TOM', '2026-10-14'],
+    ['bio quiz wed and thurs', '2026-10-14'],
+    ['bio quiz wed/thurs', '2026-10-14'],
+    ['quiz Thursday or Friday', '2026-10-15'],
   ])('%s', (t, date) => expect(d(t)).toBe(date));
   it('a weekday typed that same morning is today', () => {
     expect(d('bio quiz fri', at('07:00', '2026-10-16'))).toBe('2026-10-16');
@@ -253,6 +329,11 @@ describe('dates', () => {
     ]);
     expect(jobs('Read Romeo and Juliet by Thursday and essay by Friday')).toHaveLength(2);
     expect(jobs('Essay due Friday, Oct 16')).toHaveLength(1);
+    expect(
+      readLoose('chem lab tomorrow, math quiz friday', { now, dayFirst: false }).sightings.map(
+        (x) => x.className,
+      ),
+    ).toEqual(['Chem', 'Math']);
     expect(jobs('Test on Friday and bring a calculator')).toHaveLength(1);
   });
 });

@@ -98,8 +98,9 @@ export function readLoose(text: string, ctx: ReadContext, source: SourceId = 'te
     if (jobs.length > 1) {
       flush();
       for (const job of jobs) {
-        const f = findDate(job, { now: ctx.now, dayFirst: ctx.dayFirst });
-        if (f) add(withoutDate(job, f), own.className || className, f.due);
+        const part = splitClass(job, ctx.classes ?? []);
+        const f = findDate(part.rest, { now: ctx.now, dayFirst: ctx.dayFirst });
+        if (f) add(withoutDate(part.rest, f), part.className || own.className || className, f.due);
       }
       continue;
     }

@@ -1,0 +1,75 @@
+# Morning report
+
+## 1. What I made of your idea
+
+You asked for one place for Infinite Campus and Google Classroom work, that gets you to do it, tracks how much is done, helps you learn it, and connects to your own AI. You also said: don't build exactly that, make it better.
+
+What I heard underneath: the hard part isn't the list. It's never knowing if you're really finished. So **Duebird** answers one question: _am I done for tonight?_
+
+> Every job is a bird on a wire at dusk. Hand one in and it flies off. When the wire is empty it turns to night: **"You're clear."** It only says that after checking, and it shows what it checked.
+
+Three things make it more than a planner:
+
+1. **It catches your school's systems disagreeing.** Turned in on Classroom, missing on Infinite Campus? You see both, with a polite note to send.
+2. **It reads the fine print.** "#1-29 odd" is 15 problems. "Read Ch. 4-5" hides a quiz that only the other system mentions.
+3. **Try three, then you know.** Do three problems spread over the sheet. It works out how long the rest takes and which part waits behind the one thing you're stuck on.
+
+Your AI: "Help me learn it" copies a tutoring request into any AI chat. AI apps on your computer can also read your plan and suggest progress. They can't hand anything in, and nothing counts until you say yes.
+
+## 2. Try it in 60 seconds
+
+**On your phone or laptop, nothing to install:** open the private preview linked in our chat. It starts in a made-up week.
+
+**The full app on a computer** (needs Node.js 22.12 or newer):
+
+```bash
+git clone https://github.com/mohitkanuri-bit/duebird
+```
+
+```bash
+cd duebird
+```
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+## 3. One thing only you can do
+
+**Switch on the public website.** On GitHub open the repository, then Settings, Pages, and set Source to "GitHub Actions". Then open Actions, "site", Run workflow. After that the open beta is at `https://mohitkanuri-bit.github.io/duebird/`.
+
+## 4. How it is built, and what I chose
+
+- A web page with no server and no accounts. Your list stays in your browser.
+- **No Google sign-in.** Google blocks apps like this for under-18 school accounts unless the school approves them. So you paste the page, or click a bookmark button that reads it.
+- **Infinite Campus:** you open your own assignment data page and paste it. Duebird never logs in or fetches it, because their site terms object to automated collection.
+- No AI is used to read, match or plan. Fixed rules do that, so the answer is the same every time and free.
+- When two assignments look alike but aren't identical, it asks. A wrong "clear" costs you more than a question.
+
+## 5. Proof
+
+See the table at the end; every number comes from a command I ran.
+
+@@PROOF
+
+## 6. What is not proven
+
+- **Never tried on a real signed-in Classroom or Infinite Campus page.** I built the readers from public descriptions and made-up examples. This is the biggest risk, and you are the best first tester.
+- Not tried in Safari, Firefox or a real calendar app. The AI connector was tested with the official MCP client library, not yet inside a real AI app.
+- The links to learning sites were not clicked one by one.
+- I found no other tool that compares the two systems like this. That isn't proof that none exists.
+- The idea team was smaller than I first told you: two idea people, three researchers and one critic. Later, three separate reviewers attacked the finished app.
+
+## 7. Next three upgrades
+
+1. Fix the readers against your real pages. Paste one, tell me what looks wrong.
+2. A browser extension, so reading a page is one click everywhere.
+3. QR codes for class links, for sharing across a table.
+
+## 8. Wave log
+
+See `.agent-run/WAVES.md`.

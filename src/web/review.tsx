@@ -2,7 +2,7 @@ import { useMemo, useState } from 'preact/hooks';
 import { finePrint, sayUnits } from '../core/fineprint.ts';
 import { ingest } from '../core/ingest.ts';
 import { findClass } from '../core/match.ts';
-import type { Sighting, State } from '../core/model.ts';
+import { type Sighting, type State, viewAll } from '../core/model.ts';
 import { checkOf, type Page } from '../core/read/index.ts';
 import { dateOf, isIsoDate, sayDue, type Wall } from '../core/time.ts';
 import { update } from './db.ts';
@@ -70,6 +70,15 @@ export function Review({
     onDone();
   };
 
+  // Pages, and links that pretend to be pages, can also finish work. That is never done silently.
+  const closing = useMemo(() => {
+    const picked = rows.filter((r) => r.on).map((r) => r.s);
+    if (!picked.some(isDone)) return [];
+    const open = new Set(viewAll(state, now).flatMap((v) => (v.finished ? [] : [v.id])));
+    return viewAll(ingest(state, picked, now).state, now).filter(
+      (v) => v.finished && open.has(v.id),
+    );
+  }, [rows, state, now]);
   const nothing = page.sightings.length === 0;
   return (
     <section class="review" aria-label="What was read">
@@ -191,6 +200,16 @@ export function Review({
           can be compared.
         </p>
       )}
+      {closing.length > 0 && (
+        <div class="finding">
+          <p>This page says these are handed in, so they will leave your list:</p>
+          <ul>
+            {closing.map((v) => (
+              <li key={v.id}>{v.title}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       {page.unread.length > 0 && (
         <details>
           <summary>
@@ -206,7 +225,11 @@ export function Review({
       <div class="actions">
         {(rows.length > 0 || page.saysEmpty) && (
           <button type="button" class="main" onClick={add}>
-            {count ? `Add ${count}` : 'Save this check'}
+            {count
+              ? `Add ${count}`
+              : closing.length
+                ? `Yes, ${closing.length} handed in`
+                : 'Save this check'}
           </button>
         )}
         <button type="button" class="plain" onClick={onCancel}>

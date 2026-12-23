@@ -34,13 +34,18 @@ const compact = (units: string[]) =>
     ? `${units.slice(0, 11).join(', ')} and ${units.length - 11} more`
     : units.join(', ');
 
+/** One line, so a title from a stranger's link cannot pose as a new instruction. */
+const plain = (s: string) => s.replace(/\s+/g, ' ').replace(/"{2,}/g, '"').trim().slice(0, 200);
+
 export function makeTicket(view: View, ask: Ask, note = ''): string {
   const units = ticketUnits(view);
   const code = codeOf(view.item);
   const about = [
-    `Class: ${view.className || 'not given'}`,
-    `Assignment: ${view.title}`,
-    ...(view.text ? [`Teacher's instructions: """${view.text.slice(0, 1500)}"""`] : []),
+    `Class: ${plain(view.className) || 'not given'}`,
+    `Assignment: ${plain(view.title)}`,
+    ...(view.text
+      ? [`Teacher's instructions: """${view.text.slice(0, 1500).replace(/"{2,}/g, '"')}"""`]
+      : []),
   ].join('\n');
   const task = {
     stuck: `I got stuck${units.length ? ` on: ${compact(units)}` : ''}. Find out which skill I am missing and teach me that skill.`,

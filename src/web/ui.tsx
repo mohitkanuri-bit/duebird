@@ -108,6 +108,7 @@ export function Toasts() {
               type="button"
               onClick={() => {
                 const ok = undo(t.change);
+                focusTop();
                 set(
                   ok
                     ? null

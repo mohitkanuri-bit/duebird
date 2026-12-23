@@ -172,3 +172,17 @@ test('a big calendar stays quick', async ({ page }) => {
   await page.locator('.rows').first().waitFor();
   expect(Date.now() - t).toBeLessThan(2500);
 });
+
+test('a page that finishes work says so before it does', async ({ page }) => {
+  await page.goto(grab({ t: item, u: 'https://classroom.google.com/c/x/a/abc/details' }));
+  await page.getByRole('button', { name: /^Add 1/ }).click();
+  await page.goto('about:blank');
+  await page.goto(
+    grab({
+      t: item.replace('Assigned', 'Turned in'),
+      u: 'https://classroom.google.com/c/x/a/abc/details',
+    }),
+  );
+  await expect(page.getByText('they will leave your list')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Yes, 1 handed in' })).toBeVisible();
+});

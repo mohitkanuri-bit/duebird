@@ -85,17 +85,20 @@ const numbersIn = (w: string[]) => w.filter((x) => /\d|~/.test(x));
 type Named = Pick<Sighting, 'title' | 'due'>;
 
 /** Infinite Campus cuts titles copied from Classroom at 50 characters. */
-function isCut(a: string, b: string): boolean {
+function isCut(a: string, b: string): 'sure' | 'maybe' | false {
   const [short, long] = [a.trim().toLowerCase(), b.trim().toLowerCase()].toSorted(
     (x, y) => x.length - y.length,
   ) as [string, string];
-  return short.length >= 45 && long.startsWith(short.replace(/(\.\.\.|…)$/, ''));
+  const head = short.replace(/(\.\.\.|…)$/, '');
+  if (short.length < 45 || !long.startsWith(head)) return false;
+  // What was cut away may be the "part 2" that tells two posts apart.
+  return /\d|\bpart\b|\b[a-z]\b/.test(long.slice(head.length)) ? 'maybe' : 'sure';
 }
 
 /** Certain enough to let one system's "finished" speak for the other: same title, same date. */
 export const sure = (a: Named, b: Named) =>
   Boolean(a.due && b.due && a.due.date === b.due.date) &&
-  (normal(a.title) === normal(b.title) || isCut(a.title, b.title));
+  (normal(a.title) === normal(b.title) || isCut(a.title, b.title) === 'sure');
 
 export interface Likeness {
   score: number;
@@ -108,7 +111,8 @@ export function alike(a: Named, b: Named): Likeness {
   const wb = [...new Set(words(b.title))];
   const shared = wa.filter((w) => wb.includes(w));
   const all = new Set([...wa, ...wb]);
-  const cut = isCut(a.title, b.title);
+  const cutoff = isCut(a.title, b.title);
+  const cut = cutoff === 'sure';
   const overlap = cut ? 1 : all.size ? shared.length / all.size : 0;
   const apart = a.due && b.due ? Math.abs(daysBetween(a.due.date, b.due.date)) : undefined;
   const near = apart === undefined ? 0 : Math.max(0, 1 - apart / 3);
@@ -120,9 +124,9 @@ export function alike(a: Named, b: Named): Likeness {
     return { score, verdict: 'different' };
   // "Reading log" on two dates is two logs. "Read Ch. 1-5" a day apart is one reading.
   const sameDay = apart === 0;
-  const closeBy = (equal || cut) && (apart === undefined || apart <= 2);
+  const closeBy = equal && !cut && (apart === undefined || apart <= 2);
   if (overlap === 1 && (sameDay || closeBy)) return { score, verdict: 'same' };
-  return { score, verdict: score >= 0.4 ? 'ask' : 'different' };
+  return { score, verdict: score >= 0.4 || cutoff ? 'ask' : 'different' };
 }
 
 const PERIOD =
@@ -188,6 +192,23 @@ export function itemsAlike(a: Item, b: Item): Likeness | null {
   return best;
 }
 
+/**
+ * Finished work and open work on other days: "math hw" today is not yesterday's "math hw". Worth a
+ * question only when two school systems are involved and the title is not one that keeps coming back.
+ */
+function isNextOne(a: Item, b: Item, all: Item[]): boolean {
+  const days = (i: Item) => i.sightings.flatMap((s) => (s.due ? [s.due.date] : []));
+  const [da, db] = [days(a), days(b)];
+  if (!da.length || !db.length || da.some((d) => db.includes(d))) return false;
+  const fed = (i: Item) => i.sightings.some((s) => FEEDS.includes(s.source));
+  if (!fed(a) || !fed(b)) return true;
+  const title = normal(a.sightings[0]?.title ?? '');
+  const again = all.filter(
+    (i) => i.classId === a.classId && i.sightings.some((s) => normal(s.title) === title),
+  );
+  return again.length > 2;
+}
+
 /** Pairs in one class that could be the same work. The student decides. */
 export function openQuestions(state: State): [Item, Item][] {
   const out: [Item, Item][] = [];
@@ -196,6 +217,7 @@ export function openQuestions(state: State): [Item, Item][] {
     for (const b of items.slice(i + 1)) {
       if (a.classId !== b.classId || state.pairs[pairKey(a.id, b.id)]) continue;
       if (isSettled(a) && isSettled(b)) continue;
+      if (isSettled(a) !== isSettled(b) && isNextOne(a, b, items)) continue;
       const l = itemsAlike(a, b);
       if (l && l.verdict !== 'different') out.push([a, b]);
     }

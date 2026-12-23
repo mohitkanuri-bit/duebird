@@ -99,7 +99,9 @@ function find(text: string, ctx: DateContext): Hit | null {
   let m =
     re('\\b(today|tonight|tomorrow|tmrw|tmr|yesterday)\\b').exec(text) ??
     // "due tom", but not Tom Sawyer
-    /\b(?:due|by|for|until|before)\b[: ]*(tom)\b(?! [A-Z])|(?<=\s)(tom)\s*$/.exec(text);
+    /\b(?:due|by|for|until|before)\b[: ]*([Tt]om|TOM)\b(?! [A-Z])|(?<=\s)([Tt]om|TOM)\s*$/.exec(
+      text,
+    );
   if (m) {
     const w = (m[1] ?? 'tom').toLowerCase();
     const n = w === 'yesterday' ? -1 : w === 'today' || w === 'tonight' ? 0 : 1;
@@ -167,12 +169,19 @@ function find(text: string, ctx: DateContext): Hit | null {
       return !/\bSAT\b/.test(d[0]) && /^\s*(,|at\b|by\b|@|\d{1,2}(:\d\d)?\s*[ap]m|$)/i.test(rest);
     });
     m = days.find((d) => /^(?:due|by|for|until|before)\b/i.test(d[0])) ?? days[0] ?? null;
-    if (m) {
+    // "quiz wed and thurs" is something on both days, so the first of them counts.
+    const day = `(?:${DAY_FULL}|${DAY_SHORT})s?\\b\\.?`;
+    const chain = new RegExp(
+      `${LEAD}\\b${day}(?:\\s*(?:,|/|&|\\band\\b|\\bor\\b|-)\\s*${day})+`,
+      'i',
+    ).exec(text);
+    if (chain && !/\bSAT\b/.test(chain[0])) {
+      const all = [...chain[0].matchAll(new RegExp(`\\b(?:${DAY_FULL}|${DAY_SHORT})`, 'gi'))];
+      const gaps = all.map((d) => weekdayGap(DAY_SHORT_INDEX(d[0]), today, ctx));
+      add(chain, addDays(today, Math.min(...gaps)), true);
+    } else if (m) {
       const want = DAY_SHORT_INDEX(m[2] ?? '');
-      const gap = (want - weekday(today) + 7) % 7;
-      // "Quiz fri" typed on Friday morning is today. After school it is next week.
-      const isToday = gap === 0 && !ctx.feed && ctx.now - wall(today) < 15 * 60;
-      let n = ctx.past ? gap - 7 : gap === 0 && !isToday ? 7 : gap;
+      let n = weekdayGap(want, today, ctx);
       // "Next Friday" is the one in the week after this one. Weeks start on Monday.
       if (/next/i.test(m[1] ?? '') && !ctx.past)
         n = ((want + 6) % 7) - ((weekday(today) + 6) % 7) + 7;
@@ -181,6 +190,15 @@ function find(text: string, ctx: DateContext): Hit | null {
   }
   hits.sort((a, b) => a.start - b.start || b.end - a.end);
   return hits[0] ?? null;
+}
+
+/** Days from today to a weekday. */
+function weekdayGap(want: number, today: string, ctx: DateContext): number {
+  const gap = (want - weekday(today) + 7) % 7;
+  if (ctx.past) return gap - 7;
+  // "Quiz fri" typed on Friday morning is today. After school it is next week.
+  const isToday = gap === 0 && !ctx.feed && ctx.now - wall(today) < 15 * 60;
+  return gap === 0 && !isToday ? 7 : gap;
 }
 
 const DAY_SHORT_INDEX = (w: string) =>
