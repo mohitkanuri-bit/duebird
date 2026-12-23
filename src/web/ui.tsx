@@ -29,6 +29,13 @@ export const focusTop = () =>
     h?.focus({ preventScroll: true });
   });
 
+/** Back up to the sky, where a bird is about to leave. */
+export const lookUp = () =>
+  scrollTo({
+    top: 0,
+    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+  });
+
 /** A button that has to be pressed twice. */
 export function Twice({
   first,

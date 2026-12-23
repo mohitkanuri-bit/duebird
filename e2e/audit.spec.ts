@@ -241,3 +241,16 @@ test('a browser that cannot run it gets a reason, not a blank page', async ({ pa
   await page.goto('/');
   await expect(page.getByText('your browser is too old')).toBeVisible();
 });
+
+test('handing work in brings the sky back into view', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open the sample week' }).click();
+  const top = () => page.evaluate(() => Math.round(scrollY));
+  await page.getByRole('button', { name: /p\. 214/ }).click();
+  const done = page.getByRole('button', { name: 'Handed in', exact: true });
+  await page.evaluate(() => scrollTo(0, 400));
+  expect(await top()).toBeGreaterThan(100);
+  await done.click();
+  await expect.poll(top).toBe(0);
+  await expect(page.locator('h1')).toBeInViewport();
+});

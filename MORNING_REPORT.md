@@ -60,7 +60,7 @@ Every number comes from a command I ran on the version in `main`.
 | Check                                          | Command                                        | Result                                                         |
 | ---------------------------------------------- | ---------------------------------------------- | -------------------------------------------------------------- |
 | Unit tests                                     | `npm test`                                     | 300 passed                                                     |
-| Browser tests, phone and laptop size           | `npm run e2e`                                  | 56 passed, 2 skipped (one is for laptops only, one for phones) |
+| Browser tests, phone and laptop size           | `npm run e2e`                                  | 58 passed, 2 skipped (one is for laptops only, one for phones) |
 | Types and lint                                 | `npm run types`, `npm run lint`                | no errors                                                      |
 | Simulated evenings, inside `npm test`          | 300 made-up students, 12 evenings each         | 3,600 evenings, 0 false "clear"                                |
 | The second reviewer's own simulation           | 2,100 students, 12 evenings each               | 32 false "clear" before the fixes, 0 after                     |

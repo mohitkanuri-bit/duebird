@@ -246,7 +246,11 @@ export function ReasonRow({
             <button
               type="button"
               class="plain"
-              onClick={() => changeItem(r.view.id, (i) => ({ ...i, letGo: true }))}
+              onClick={() => {
+                changeItem(r.view.id, (i) => ({ ...i, letGo: true }));
+                toast('Noted as sorted out', true);
+                focusTop();
+              }}
             >
               It's sorted out
             </button>

@@ -171,6 +171,9 @@ a {
     transform: translate(230px, -190px) rotate(-24deg) scale(0.45);
   }
 }
+.arrive {
+  animation: settle 0.5s ease 1.2s backwards;
+}
 .settle {
   animation: settle 1.4s ease 1.5s backwards;
 }

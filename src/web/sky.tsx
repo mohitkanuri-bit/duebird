@@ -126,7 +126,7 @@ export function Sky({
         ))}
         {mood === 'almost' && (
           <g
-            class="perch"
+            class={leaving.length ? 'arrive' : ''}
             style={{ transform: `translate(${W / 2}px, ${wireY(W / 2)}px) scale(1.150)` }}
           >
             <Bird awake />

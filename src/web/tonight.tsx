@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { SOURCE_NAME, type State } from '../core/model.ts';
 import { dateOf, sayDay, sayDue, sayMinutes, sayTime, timeOf, type Wall } from '../core/time.ts';
 import { isFresh, type Job, type Plan, planTonight } from '../core/tonight.ts';
@@ -6,6 +6,7 @@ import { Suggestions } from './connect.tsx';
 import { ItemSheet } from './item.tsx';
 import { ReasonRow } from './reasons.tsx';
 import { type Mood, Sky } from './sky.tsx';
+import { lookUp } from './ui.tsx';
 
 const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
 const things = (n: number) => `${WORDS[n] ?? n} ${n === 1 ? 'thing' : 'things'}`;
@@ -77,6 +78,13 @@ export function TonightView({ state, now }: { state: State; now: Wall }) {
         : 'today';
   const { mood, title, sub } = headline(p, evening);
   const jobs = [...p.tonight, ...p.late];
+  // Handing something in is worth seeing: the bird leaves, or the night comes.
+  const left = useRef({ jobs: jobs.length, mood });
+  useEffect(() => {
+    const was = left.current;
+    left.current = { jobs: jobs.length, mood };
+    if (jobs.length < was.jobs || (mood === 'clear' && was.mood !== 'clear')) lookUp();
+  }, [jobs.length, mood]);
   const open = (id: string, edit = false) => {
     setEditing(edit);
     setOpen(id);

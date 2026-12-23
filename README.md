@@ -4,6 +4,10 @@
 
 Your homework is split over systems that don't agree. Duebird puts it on one list, reads the fine print, and answers one question: _am I done for tonight?_ It says yes only after checking, and shows what it checked.
 
+<img src="docs/demo.gif" width="300" alt="Two birds sit on a wire at dusk. Each time homework is handed in, one flies off. When the last question is settled, night falls and the page says: You're clear." />
+
+_The running app with its made-up sample week. `node scripts/demo.mjs` records it again._
+
 | Every job is a bird on the wire         | It counts the real work                | Try three, then you know                    | An empty wire is night          |
 | --------------------------------------- | -------------------------------------- | ------------------------------------------- | ------------------------------- |
 | ![Two things tonight](docs/tonight.png) | ![15 problems, not 29](docs/count.png) | ![8 you can do now, 5 wait](docs/three.png) | ![You're clear](docs/clear.png) |
