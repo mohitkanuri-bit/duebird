@@ -1,0 +1,403 @@
+/**
+ * Reads what a homework post really asks for: how many problems, pages or words, and the traps in it
+ * (a quiz dressed as a reading, a signature, something to bring). Rules only, no AI.
+ * Every finding points at the teacher's own words.
+ */
+export type UnitKind = 'problem' | 'question' | 'page' | 'chapter' | 'term' | 'slide' | 'step';
+export type Flag = 'quiz' | 'person' | 'bring' | 'paper' | 'in-class' | 'optional';
+export type Kind = 'quiz' | 'write' | 'read' | 'problems' | 'project' | 'watch' | 'other';
+
+export interface Evidence {
+  start: number;
+  end: number;
+  what: 'units' | 'words' | 'minutes' | Flag;
+}
+
+export interface FinePrint {
+  kind: Kind;
+  unitKind?: UnitKind;
+  /** Labels in the order they are done: "5", "p. 43", "Ch. 2". */
+  units: string[];
+  /** Words to write. */
+  words?: number;
+  /** Written pages to produce. */
+  writtenPages?: number;
+  /** Minutes the teacher named: "read for 20 minutes". */
+  givenMinutes?: number;
+  flags: Flag[];
+  evidence: Evidence[];
+  /** The number a hurried reader would assume, when it differs: "#1-29 odd" looks like 29. */
+  looksLike?: number;
+}
+
+export const MAX_UNITS = 400;
+
+const DASH = '[-\\u2010-\\u2015]';
+const N = `\\d{1,4}(?:\\.\\d{1,3})?[a-z]?(?![a-z\\d%])`;
+const RANGE = `${N}(?:\\s*(?:${DASH}|to|through|thru)\\s*(?:${N}|[a-z]\\b))?`;
+const EVERY =
+  '(?:odds?|evens?|odd only|even only|every (?:other|2nd|second|3rd|third|4th|fourth|5th|fifth)|eoo|multiples of \\d{1,2})';
+const ONE = `#?\\s*${RANGE}(?:\\s*\\(?,?\\s*(?:the\\s+)?${EVERY}\\)?)?`;
+const LIST = `${ONE}(?:\\s*(?:,|;|&|\\band\\b|\\+)\\s*(?:and\\s+)?${ONE})*`;
+const SKIP = `(?:\\s*[,;(]?\\s*(?:skip|except|omit|not|but not|excluding|minus)(?:\\s+for)?\\s*(${LIST})\\)?)?`;
+
+const NUM_WORDS: Record<string, number> = {
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  twelve: 12,
+  fifteen: 15,
+  twenty: 20,
+};
+const COUNT = `(\\d{1,4}|${Object.keys(NUM_WORDS).join('|')})`;
+const toCount = (s: string | undefined) => NUM_WORDS[(s ?? '').toLowerCase()] ?? Number(s);
+
+interface Part {
+  labels: string[];
+  isRange: boolean;
+  stepped: boolean;
+}
+
+function step(word: string): (n: number, first: number) => boolean {
+  const w = word.toLowerCase();
+  if (w.startsWith('odd')) return (n) => n % 2 === 1;
+  if (w.startsWith('even')) return (n) => n % 2 === 0;
+  const multiple = /multiples of (\d+)/.exec(w);
+  if (multiple) return (n) => n % Math.max(1, Number(multiple[1])) === 0;
+  if (w === 'eoo') return (n, first) => (n - first) % 4 === 0;
+  const by = /third|3rd/.test(w) ? 3 : /fourth|4th/.test(w) ? 4 : /fifth|5th/.test(w) ? 5 : 2;
+  return (n, first) => (n - first) % by === 0;
+}
+
+function expandOne(a: string, b: string | undefined): string[] | null {
+  const [, an = '', al = ''] = /^(\d+(?:\.\d+)?)([a-z]?)$/i.exec(a) ?? [];
+  if (!an) return null;
+  if (!b) return [a];
+  if (/^[a-z]$/i.test(b) && al) {
+    // 3a-d
+    const from = al.toLowerCase().charCodeAt(0);
+    const to = b.toLowerCase().charCodeAt(0);
+    if (to < from) return null;
+    return Array.from({ length: to - from + 1 }, (_, i) => an + String.fromCharCode(from + i));
+  }
+  const bn = /^(\d+(?:\.\d+)?)/.exec(b)?.[1];
+  if (!bn) return null;
+  if (an.includes('.') || bn.includes('.')) {
+    // 3.1-3.4
+    const [ai, af = '0'] = an.split('.');
+    const [bi, bf = '0'] = bn.split('.');
+    if (ai !== bi || Number(bf) < Number(af)) return null;
+    return Array.from(
+      { length: Math.min(MAX_UNITS, Number(bf) - Number(af) + 1) },
+      (_, i) => `${ai}.${Number(af) + i}`,
+    );
+  }
+  let to = Number(bn);
+  const from = Number(an);
+  // "214-18" means 214 to 218.
+  if (to < from && bn.length < an.length) to = Number(an.slice(0, -bn.length) + bn);
+  if (to < from) return null;
+  return Array.from({ length: Math.min(MAX_UNITS, to - from + 1) }, (_, i) => String(from + i));
+}
+
+/** "1-29 odd, 31, 40-44" to its members. Null when any part makes no sense. */
+export function expandList(list: string): { labels: string[]; full: number } | null {
+  const one = new RegExp(
+    `#?\\s*(${N})(?:\\s*(?:${DASH}|to|through|thru)\\s*(${N}|[a-z]\\b))?(?:\\s*\\(?,?\\s*(?:the\\s+)?(${EVERY})\\)?)?`,
+    'gi',
+  );
+  const parts: Part[] = [];
+  let full = 0;
+  for (const m of list.matchAll(one)) {
+    const labels = expandOne(m[1] ?? '', m[2]);
+    if (!labels) return null;
+    full += labels.length;
+    const part: Part = { labels, isRange: labels.length > 1, stepped: false };
+    parts.push(part);
+    if (m[3]) {
+      const keep = step(m[3]);
+      // "1-9, 11-29 odd": the word covers the ranges before it too.
+      for (const p of parts) {
+        if (p.stepped || !p.isRange) continue;
+        const first = Number.parseInt(p.labels[0] ?? '0', 10);
+        p.labels = p.labels.filter((l) => keep(Number.parseInt(l, 10), first));
+        p.stepped = true;
+      }
+    }
+  }
+  const labels = [...new Set(parts.flatMap((p) => p.labels))].slice(0, MAX_UNITS);
+  return labels.length ? { labels, full } : null;
+}
+
+interface Counted {
+  unitKind: UnitKind;
+  units: string[];
+  looksLike?: number;
+  start: number;
+  end: number;
+}
+
+function listAfter(
+  text: string,
+  lead: string,
+  unitKind: UnitKind,
+  label: (l: string) => string,
+): Counted | null {
+  const re = new RegExp(`${lead}(${LIST})${SKIP}`, 'gi');
+  let out: Counted | null = null;
+  const sections: string[] = [];
+  for (const m of text.matchAll(re)) {
+    const got = expandList(m[1] ?? '');
+    if (!got) continue;
+    let labels = got.labels;
+    if (m[2]) {
+      const drop = new Set(expandList(m[2])?.labels ?? []);
+      labels = labels.filter((l) => !drop.has(l));
+    }
+    if (!labels.length) continue;
+    const units = labels.map(label);
+    // Teachers repeat the title in the instructions. The same list from the same page counts once.
+    const page = /\bp(?:p|gs?|ages?)?\b\.?\s*(\d+)[^\d]*$/i.exec(text.slice(0, m.index))?.[1] ?? '';
+    const section = units.join();
+    if (
+      sections.includes(`${page}|${section}`) ||
+      (!page && sections.some((x) => x.endsWith(`|${section}`)))
+    ) {
+      continue;
+    }
+    sections.push(`${page}|${section}`);
+    const end = m.index + m[0].trimEnd().length;
+    if (!out) {
+      out = { unitKind, units, start: m.index, end, looksLike: got.full };
+    } else {
+      // Two sections ("p. 20 #1-5, p. 24 #1-8"): keep repeated numbers apart.
+      const seen = new Set(out.units);
+      out.units.push(...units.map((u) => (seen.has(u) ? `${u}′` : u)));
+      out.units = out.units.slice(0, MAX_UNITS);
+      out.looksLike = (out.looksLike ?? 0) + got.full;
+      out.end = end;
+    }
+  }
+  return out;
+}
+
+function countOf(
+  text: string,
+  nouns: string,
+  unitKind: UnitKind,
+  label: (n: number) => string,
+): Counted | null {
+  const m = new RegExp(`\\b${COUNT}\\s+(?:[a-z-]+\\s+){0,2}?(?:${nouns})\\b`, 'i').exec(text);
+  const n = m ? toCount(m[1]) : 0;
+  if (!m || !(n >= 1)) return null;
+  return {
+    unitKind,
+    units: Array.from({ length: Math.min(n, MAX_UNITS) }, (_, i) => label(i + 1)),
+    start: m.index,
+    end: m.index + m[0].length,
+  };
+}
+
+const PROBLEM_WORD = 'problems?|probs?|exercises?|exs?|numbers|nos?|nums?|questions?|qs?';
+
+function problems(text: string): Counted | null {
+  const asQuestion = (c: Counted | null): Counted | null =>
+    c && /\b(questions?|qs?)\b/i.test(text.slice(c.start, c.end))
+      ? { ...c, unitKind: 'question' }
+      : c;
+  return (
+    asQuestion(
+      listAfter(text, `(?:\\b(?:${PROBLEM_WORD})\\b\\.?\\s*#?|#)\\s*`, 'problem', (l) => l),
+    ) ??
+    // "p. 214 1-29 odd" and "1-29 odd" on its own
+    listAfter(text, `\\b(?:p|pg|page)\\.?\\s*\\d{1,4}\\s*[:,]?\\s+(?=\\d)`, 'problem', (l) => l) ??
+    bareStepped(text) ??
+    countOf(text, 'problems|probs|exercises|equations|sums', 'problem', String) ??
+    countOf(text, 'questions|mcqs?|frqs?|prompts', 'question', String)
+  );
+}
+
+function bareStepped(text: string): Counted | null {
+  const m = new RegExp(`(?<![\\d.])${N}\\s*(?:${DASH}|to)\\s*${N}\\s*\\(?,?\\s*${EVERY}`, 'i').exec(
+    text,
+  );
+  const got = m && expandList(m[0]);
+  return m && got
+    ? {
+        unitKind: 'problem',
+        units: got.labels,
+        looksLike: got.full,
+        start: m.index,
+        end: m.index + m[0].length,
+      }
+    : null;
+}
+
+const PAGE_LEAD = '\\b(?:pp|pgs?|pages?|p)\\b\\.?\\s*';
+const WRITTEN =
+  /\b(essay|paper|report|write|draft|typed|double[- ]spaced|response|story|script)\b/i;
+
+/** "Read Ch. 4" is one chapter to read. "Chapter 4 quiz" only says where the quiz is from. */
+function chapters(text: string, reading: boolean): Counted | null {
+  const c = listAfter(
+    text,
+    '\\b(?:chapters?|chaps?|chs?)\\b\\.?\\s*',
+    'chapter',
+    (l) => `Ch. ${l}`,
+  );
+  return c && (reading || c.units.length > 1) ? c : null;
+}
+
+/** Lines the teacher numbered or bulleted. */
+function steps(text: string): Counted | null {
+  const found = [...text.matchAll(/^[ \t]*(?:\d{1,2}[.)]|[a-h][.)]|[-•*▪◦☐])[ \t]+(\S.*)$/gim)];
+  const first = found[0];
+  const last = found.at(-1);
+  if (found.length < 2 || !first || !last) return null;
+  return {
+    unitKind: 'step',
+    units: found.slice(0, MAX_UNITS).map((m) => {
+      const t = (m[1] ?? '').trim();
+      return t.length > 70 ? `${t.slice(0, 67)}...` : t;
+    }),
+    start: first.index,
+    end: last.index + last[0].length,
+  };
+}
+
+const FLAGS: [Flag, RegExp][] = [
+  // Not Quizlet, practice tests or test corrections.
+  [
+    'quiz',
+    /(?<!\bpractice\s)(?<!\bno\s)(?<!\bstudy guide for (?:the )?)\b(?:quiz(?:zes)?|test|exam|midterm|unit test|assessment)\b(?!\s*(?:corrections?|review sheet|prep\b|tubes?|let\b))/i,
+  ],
+  [
+    'person',
+    /\b(?:parents?'?s?|guardian'?s?|family)(?:\/\w+)?\s+(?:signature|sign|signed|initials?|permission)\b|\bsigned\b|\bsignature\b|\bget (?:it )?signed\b|\b(?:with|find|pick|your)\s+(?:a |your )?(?:partner|group)\b|\bgroup (?:project|work|presentation)\b|\binterview (?:a|an|your|someone|one|two)\b/i,
+  ],
+  ['bring', /\bbring\b(?!\s+(?:up|together|about|out|back)\b)/i],
+  [
+    'paper',
+    /\bon paper\b|\bhand ?written\b|\bhandwrite\b|\bhard ?copy\b|\bprint(?:ed)?(?: it| this)? out\b|\bprinted\b|\bon (?:a |separate )?(?:sheet of |lined |graph )?paper\b/i,
+  ],
+  [
+    'in-class',
+    /\b(?:due|collected|turn(?:ed)? in|hand(?:ed)? in|checked)\b[^.\n]{0,25}\b(?:in class|beginning of (?:class|the period)|start of (?:class|the period|period)|at the door)\b|\bclass(?:work)? collects?\b/i,
+  ],
+  ['optional', /\boptional\b|\bextra credit\b|\bnot graded\b|\bungraded\b|\bnot required\b/i],
+];
+
+const KINDS: [Kind, RegExp][] = [
+  ['project', /\b(project|presentation|poster|slideshow|diorama|model|infographic|portfolio)\b/i],
+  [
+    'write',
+    /\b(essay|write|draft|report|paper|paragraphs?|response|reflection|journal|outline|thesis|letter|story|write-?up)\b/i,
+  ],
+  [
+    'problems',
+    /\b(problems?|worksheet|ws|exercises|problem set|pset|homework set|hw|homework|practice|equations?|questions)\b/i,
+  ],
+  ['read', /\b(read|reading|annotate|chapters?|novel)\b/i],
+  ['watch', /\b(watch|video|edpuzzle|lecture)\b/i],
+];
+
+/** Looks at the title and the instructions together. Positions count in `title + "\n" + text`. */
+export function finePrint(title: string, text = ''): FinePrint {
+  const all = text ? `${title}\n${text}` : title;
+  const out: FinePrint = { kind: 'other', units: [], flags: [], evidence: [] };
+
+  for (const [flag, re] of FLAGS) {
+    const m = re.exec(all);
+    if (m) {
+      out.flags.push(flag);
+      out.evidence.push({ start: m.index, end: m.index + m[0].length, what: flag });
+    }
+  }
+
+  const words = new RegExp(
+    `\\b(\\d{2,5}|\\d{1,2},\\d{3})(?:\\s*(?:${DASH}|to)\\s*(\\d{2,5}|\\d{1,2},\\d{3}))?[- ]?\\+?\\s*words?\\b(?!\\s*(?:bank|list|wall|problems?))`,
+    'i',
+  ).exec(all);
+  if (words) {
+    const n = [words[1], words[2]].filter(Boolean).map((w) => Number((w ?? '').replace(',', '')));
+    out.words = n.reduce((a, b) => a + b, 0) / n.length;
+    out.evidence.push({ start: words.index, end: words.index + words[0].length, what: 'words' });
+  }
+  const written = new RegExp(
+    `\\b${COUNT}(?:\\s*(?:${DASH}|to)\\s*(\\d{1,2}))?[- ]pages?\\b`,
+    'i',
+  ).exec(all);
+  const isWritten = Boolean(
+    written && WRITTEN.test(all) && !/\bread\b/i.test(all.slice(0, written.index)),
+  );
+  if (written && isWritten && !out.words) {
+    const a = toCount(written[1]);
+    out.writtenPages = written[2] ? (a + Number(written[2])) / 2 : a;
+    out.evidence.push({
+      start: written.index,
+      end: written.index + written[0].length,
+      what: 'words',
+    });
+  }
+  const mins = /\b(?:for|about|at least|spend|~)?\s*(\d{1,3})\s*[- ]?(?:min(?:ute)?s?)\b/i.exec(
+    all,
+  );
+  const minutes = Number(mins?.[1] ?? 0);
+  if (mins && minutes >= 5 && minutes <= 300) {
+    out.givenMinutes = minutes;
+    out.evidence.push({ start: mins.index, end: mins.index + mins[0].length, what: 'minutes' });
+  }
+
+  const reading = /\b(read|reading|annotate|skim|review|notes?|outline|study|finish)\b/i.test(all);
+  const counted =
+    problems(all) ??
+    listAfter(
+      all,
+      `(?:${PAGE_LEAD}|\\bread(?:ing)?\\s+(?=\\d+\\s*${DASH}))`,
+      'page',
+      (l) => `p. ${l}`,
+    ) ??
+    (isWritten ? null : countOf(all, 'pages', 'page', (n) => `page ${n}`)) ??
+    chapters(all, reading) ??
+    countOf(all, 'chapters', 'chapter', (n) => `chapter ${n}`) ??
+    countOf(all, 'terms|vocab(?:ulary)? words|vocab|flashcards|definitions', 'term', String) ??
+    countOf(all, 'slides', 'slide', (n) => `slide ${n}`) ??
+    steps(all);
+  if (counted) {
+    out.units = counted.units;
+    out.unitKind = counted.unitKind;
+    if (counted.looksLike && counted.looksLike !== counted.units.length)
+      out.looksLike = counted.looksLike;
+    out.evidence.push({ start: counted.start, end: counted.end, what: 'units' });
+  }
+
+  out.kind = out.flags.includes('quiz')
+    ? 'quiz'
+    : out.unitKind === 'problem' || out.unitKind === 'question'
+      ? 'problems'
+      : out.unitKind === 'page' || out.unitKind === 'chapter'
+        ? 'read'
+        : (KINDS.find(([, re]) => re.test(title))?.[0] ??
+          KINDS.find(([, re]) => re.test(all))?.[0] ??
+          'other');
+  out.evidence.sort((a, b) => a.start - b.start);
+  return out;
+}
+
+const PLURAL: Record<UnitKind, [string, string]> = {
+  problem: ['problem', 'problems'],
+  question: ['question', 'questions'],
+  page: ['page', 'pages'],
+  chapter: ['chapter', 'chapters'],
+  term: ['term', 'terms'],
+  slide: ['slide', 'slides'],
+  step: ['step', 'steps'],
+};
+export const sayUnits = (n: number, kind: UnitKind) => `${n} ${PLURAL[kind][n === 1 ? 0 : 1]}`;
