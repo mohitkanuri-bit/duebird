@@ -37,6 +37,7 @@ Open the address it prints and press **Open the sample week**. It is a made-up s
 - **Finds where your school's systems disagree.** The same work on Google Classroom and Infinite Campus becomes one item. If one says "turned in" and the other says "missing", you see both, plus a polite note to send. It asks; "missing" is sometimes right.
 - **Reads what the title hides.** "#1-29 odd" is 15 problems, not 29. "Read Ch. 4-5" has a quiz, mentioned only on the other system. It always quotes the teacher's words.
 - **Measures instead of guessing.** Try three problems spread over the sheet. Now it knows how long the rest takes, and which part waits behind one thing you're stuck on.
+- **Notices when you did it but never pressed Turn in.** You marked it handed in, and Classroom still shows it open: that comes first, with a link to the page.
 - **Says "almost clear" when it isn't sure.** A page not read since school ended, a closed section, work without a date: each gets a button that settles it.
 
 It also does the ordinary things: partial progress, reminders through your own calendar, free places to learn a topic, and a link that shows a classmate only the work they are missing.

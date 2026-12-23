@@ -131,6 +131,14 @@ describe('what the second audit found', () => {
       missing: { status: 'open' },
     });
     expect(verdict(again)).toBe('almost');
+    again.settings.hoursConfirmed = false;
+    expect(planTonight(again, now).reasons[0]?.kind).toBe('conflict');
+    again.settings.hoursConfirmed = true;
+    const paper = structuredClone(again);
+    paper.items[0]!.onPaper = true;
+    expect(verdict(paper)).toBe('clear');
+    again.items[0]!.finishedAt = now;
+    expect(verdict(again)).toBe('clear');
     expect(
       verdict(more(s, [sees('classroom', 'Lab 9', { ...wed, seenAt: now, status: 'turned-in' })])),
     ).toBe('clear');

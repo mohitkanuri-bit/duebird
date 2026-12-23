@@ -8,4 +8,4 @@
 | 4   | Findings, share, remind, backup      | link round-trips; .ics parses; backup restores           | DONE  |
 | 5   | Button and offline                   | button reads a fixture page; page opens with network off | DONE  |
 | 6   | duebird-connect                      | real MCP client lists tools and reads tonight            | DONE  |
-| 7   | Audit, README, CI, publish           | reviewer findings fixed; CI green on Windows and Linux   | DOING |
+| 7   | Audit, README, CI, publish           | reviewer findings fixed; CI green on Windows and Linux   | DONE  |

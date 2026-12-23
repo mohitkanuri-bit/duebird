@@ -48,6 +48,8 @@ export interface Item {
   letGo?: boolean;
   /** Past due, and the student said it is not handed in yet. */
   stillOpen?: boolean;
+  /** Handed in by hand, so an online page that still says "assigned" means nothing. */
+  onPaper?: boolean;
   /** The student said there is no date. */
   noDate?: boolean;
   edits: { title?: string; due?: Due; units?: string[]; minutes?: number };
@@ -280,7 +282,8 @@ export function viewItem(item: Item, className: string, settings: Settings, now:
     const ahead = (s: Sighting) =>
       s.due ? wall(s.due.date, s.due.time ?? settings.school.start) >= now : false;
     const open = sightings.find((s) => FEEDS.includes(s.source) && s.status === 'open' && ahead(s));
-    const onPaper = flags.some((f) => f === 'paper' || f === 'in-class' || f === 'bring');
+    const onPaper =
+      item.onPaper || flags.some((f) => f === 'paper' || f === 'in-class' || f === 'bring');
     if (open && done) out.conflict = { done, missing: open };
     else if (open && item.finishedAt && open.seenAt > item.finishedAt && !onPaper)
       out.conflict = { done: 'student', missing: open };
@@ -290,6 +293,10 @@ export function viewItem(item: Item, className: string, settings: Settings, now:
   out.unsaid = !out.finished && !says && out.deadline !== undefined && out.deadline < now;
   return out;
 }
+
+/** Done, but the page still offers Turn in. */
+export const notTurnedIn = (v: View) =>
+  v.conflict?.done === 'student' && v.conflict.missing.status === 'open';
 
 const score = (p: FinePrint) =>
   (p.units.length ? 4 : 0) +

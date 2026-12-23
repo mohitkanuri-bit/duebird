@@ -8,11 +8,12 @@ What I heard underneath: the hard part isn't the list. It's never knowing if you
 
 > Every job is a bird on a wire at dusk. Hand one in and it flies off. When the wire is empty it turns to night: **"You're clear."** It only says that after checking, and it shows what it checked.
 
-Three things make it more than a planner:
+Four things make it more than a planner:
 
 1. **It catches your school's systems disagreeing.** Turned in on Classroom, missing on Infinite Campus? You see both, with a polite note to send.
 2. **It reads the fine print.** "#1-29 odd" is 15 problems. "Read Ch. 4-5" hides a quiz that only the other system mentions.
 3. **Try three, then you know.** Do three problems spread over the sheet. It works out how long the rest takes and which part waits behind the one thing you're stuck on.
+4. **Did you press Turn in?** If you say it's handed in and Classroom still shows it open, that comes first, with the link.
 
 Your AI: "Help me learn it" copies a tutoring request into any AI chat. AI apps on your computer can also read your plan and suggest progress. They can't hand anything in, and nothing counts until you say yes.
 
@@ -38,9 +39,11 @@ npm install
 npm run dev
 ```
 
-## 3. One thing only you can do
+## 3. Two things only you can do
 
 **Switch on the public website.** On GitHub open the repository, then Settings, Pages, and set Source to "GitHub Actions". Then open Actions, "site", Run workflow. After that the open beta is at `https://mohitkanuri-bit.github.io/duebird/`.
+
+**Decide about your email address.** The first commit, the one that created the repository, shows your personal Gmail address, and the repository is public. An older version of one notes file also names your school district. Removing either means rewriting the project's history, which I did not do without asking. Say "remove them from the history" and I will.
 
 ## 4. How it is built, and what I chose
 
@@ -52,9 +55,20 @@ npm run dev
 
 ## 5. Proof
 
-See the table at the end; every number comes from a command I ran.
+Every number comes from a command I ran on the version in `main`.
 
-@@PROOF
+| Check                                          | Command                                        | Result                                                            |
+| ---------------------------------------------- | ---------------------------------------------- | ----------------------------------------------------------------- |
+| Unit tests                                     | `npm test`                                     | 254 passed                                                        |
+| Browser tests, phone and laptop size           | `npm run e2e`                                  | 45 passed, 1 skipped (the AI connection runs on laptop size only) |
+| Types and lint                                 | `npm run types`, `npm run lint`                | no errors                                                         |
+| Simulated evenings, inside `npm test`          | 300 made-up students, 12 evenings each         | 3,600 evenings, 0 false "clear"                                   |
+| The second reviewer's own simulation           | 2,100 students, 12 evenings each               | 32 false "clear" before the fixes, 0 after                        |
+| Fresh copy, following only the README          | clone, install, `npm run dev`, open the sample | works, no errors on the page                                      |
+| Connector with the official MCP client library | list the tools, call them                      | works                                                             |
+| Secrets and personal data                      | `python3 scripts/scan_secrets.py`              | clean                                                             |
+
+Separate reviewers attacked the finished app twice and found 54 problems, 18 of them critical. The usual one was saying "clear" too early. 53 are fixed; the last is the email address in section 3.
 
 ## 6. What is not proven
 

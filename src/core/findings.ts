@@ -38,7 +38,9 @@ export function findingsOf(view: View, state: State, now: Wall): Finding[] {
     add(
       'conflict',
       missing.status === 'open'
-        ? `${who}. ${SOURCE_NAME[missing.source]} still shows it as not handed in. Check there before the deadline.`
+        ? done === 'student'
+          ? `You said it is handed in, but ${SOURCE_NAME[missing.source]} still has it open. Online work only counts after you press Turn in.`
+          : `${who}. ${SOURCE_NAME[missing.source]} still shows it as not handed in. Check there before the deadline.`
         : `${who}. ${SOURCE_NAME[missing.source]} says missing. The two don't match, and that can be fixed.`,
     );
   }

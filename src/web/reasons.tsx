@@ -1,10 +1,10 @@
 import { joinClasses, joinItems, keepApart, recordCheck } from '../core/ingest.ts';
 import type { SourceId, State } from '../core/model.ts';
-import { SOURCE_NAME, shortClass } from '../core/model.ts';
+import { notTurnedIn, SOURCE_NAME, shortClass } from '../core/model.ts';
 import { dateOf, sayDue, sayTime, timeOf, type Wall } from '../core/time.ts';
 import type { Reason } from '../core/tonight.ts';
 import { changeItem, now as clock, update } from './db.ts';
-import { focusTop, toast } from './ui.tsx';
+import { focusTop, Out, toast } from './ui.tsx';
 
 export const go = (hash: string) => {
   location.hash = hash;
@@ -42,7 +42,7 @@ export function ReasonRow({
     case 'nothing-read':
       return (
         <li>
-          <p>No school page has been read yet, so nobody has checked this list.</p>
+          <p>No whole school page has been read yet, so work could be missing here.</p>
           <div class="actions">
             <button type="button" class="soft" onClick={() => go('#add')}>
               Read a page
@@ -191,15 +191,53 @@ export function ReasonRow({
           </ul>
         </li>
       );
-    case 'conflict':
+    case 'conflict': {
+      const c = r.view.conflict;
+      if (c && notTurnedIn(r.view)) {
+        const where =
+          c.missing.url ??
+          (c.missing.source === 'classroom'
+            ? 'https://classroom.google.com/a/not-turned-in/all'
+            : undefined);
+        return (
+          <li>
+            <p>
+              <strong>Did you press Turn in?</strong> {SOURCE_NAME[c.missing.source]} still has{' '}
+              {r.view.title} open{r.view.due && `, due ${sayDue(r.view.due, today)}`}.
+            </p>
+            <div class="actions">
+              {where && <Out href={where}>Open it</Out>}
+              <button
+                type="button"
+                class="soft"
+                onClick={() => {
+                  changeItem(r.view.id, (i) => ({ ...i, finishedAt: clock() }));
+                  toast('Good catch. Read the page again to be sure.', true);
+                  focusTop();
+                }}
+              >
+                Turned in now
+              </button>
+              <button
+                type="button"
+                class="plain"
+                onClick={() => {
+                  changeItem(r.view.id, (i) => ({ ...i, onPaper: true }));
+                  toast('Noted: handed in on paper', true);
+                  focusTop();
+                }}
+              >
+                It was on paper
+              </button>
+            </div>
+          </li>
+        );
+      }
       return (
         <li>
           <p>
             {r.view.title}: one place says finished, another
-            {r.view.conflict?.missing.status === 'open'
-              ? ' says it is still open'
-              : ' says missing'}
-            .
+            {c?.missing.status === 'open' ? ' says it is still open' : ' says missing'}.
           </p>
           <div class="actions">
             <button type="button" class="soft" onClick={() => open(r.view.id)}>
@@ -215,6 +253,7 @@ export function ReasonRow({
           </div>
         </li>
       );
+    }
     case 'same-class':
       return (
         <li>

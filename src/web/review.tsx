@@ -56,7 +56,11 @@ export function Review({
       const out = check ? ingest(res.state, [], now, [check]).state : res.state;
       const both = res.joined.length;
       said = [
-        `Added ${res.added.length}.`,
+        res.added.length
+          ? `Added ${res.added.length}.`
+          : both || res.moved.length
+            ? ''
+            : 'Page checked. Nothing new.',
         both
           ? `${both} ${both === 1 ? 'was' : 'were'} already on your list from another place, so ${both === 1 ? 'it is' : 'they are'} joined.`
           : '',

@@ -65,6 +65,7 @@ const STATE = shape({
       letGo: maybe(flag),
       noDate: maybe(flag),
       stillOpen: maybe(flag),
+      onPaper: maybe(flag),
       edits: shape({
         title: maybe(text),
         due: maybe(due),

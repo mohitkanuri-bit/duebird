@@ -186,3 +186,25 @@ test('a page that finishes work says so before it does', async ({ page }) => {
   await expect(page.getByText('they will leave your list')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Yes, 1 handed in' })).toBeVisible();
 });
+
+test('finished, but Turn in was never pressed', async ({ page }) => {
+  const mine = item.replace('Bring gloves', 'Write the report');
+  const u = 'https://classroom.google.com/c/x/a/abc/details';
+  await page.clock.install({ time: new Date('2026-10-13T18:00:00') });
+  await page.goto(grab({ t: mine, u, l: new Date('2026-10-13T17:59:00').getTime() }));
+  await page.getByRole('button', { name: /^Add 1/ }).click();
+  await page.getByRole('button', { name: /Cell lab/ }).click();
+  await page.getByRole('button', { name: 'Handed in', exact: true }).click();
+  await expect(page.getByText('Did you press Turn in?')).toHaveCount(0);
+  await page.clock.setSystemTime(new Date('2026-10-13T21:00:00'));
+  await page.goto('about:blank');
+  await page.goto(grab({ t: mine, u, l: new Date('2026-10-13T20:59:00').getTime() }));
+  await page.getByRole('button', { name: /^(?:Add|Save)/ }).click();
+  await expect(page.locator('.reasons li').first()).toContainText('Did you press Turn in?');
+  await expect(page.getByRole('link', { name: 'Open it' })).toHaveAttribute('href', u);
+  await page.getByRole('button', { name: 'Turned in now' }).click();
+  await expect(page.getByText('Did you press Turn in?')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await page.getByRole('button', { name: 'It was on paper' }).click();
+  await expect(page.getByText('Did you press Turn in?')).toHaveCount(0);
+});

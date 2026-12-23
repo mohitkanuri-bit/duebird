@@ -9,6 +9,7 @@ import {
   FEEDS,
   type Item,
   type Klass,
+  notTurnedIn,
   type Settings,
   type SourceId,
   type State,
@@ -224,7 +225,11 @@ export function planTonight(state: State, now: Wall): Plan {
   if (undated.length) reasons.push({ kind: 'undated', views: undated });
   if (unsaid.length) reasons.push({ kind: 'unsaid', views: unsaid });
   for (const v of views)
-    if (v.conflict && !v.item.letGo) reasons.push({ kind: 'conflict', view: v });
+    if (v.conflict && !v.item.letGo) {
+      // One tap saves the whole grade, so this comes before anything else.
+      const at = notTurnedIn(v) ? 0 : reasons.length;
+      reasons.splice(at, 0, { kind: 'conflict', view: v });
+    }
   for (const [a, b] of openQuestions(state)) reasons.push({ kind: 'same', a, b });
   for (const [a, b] of classQuestions(state)) reasons.push({ kind: 'same-class', a, b });
   if (!s.hoursConfirmed) reasons.push({ kind: 'hours' });
