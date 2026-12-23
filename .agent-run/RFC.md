@@ -1,10 +1,10 @@
 # RFC: Duebird v1
 
-**Thesis:** the homework app that tells you when you can stop. It puts every school system on one list, reads the fine print, measures the real work from three quick tries, and says "You're clear" only when it can prove it.
+**Thesis:** the homework app that tells you when you can stop. It puts every school system on one list, reads the fine print, measures the real work from three quick tries, and says "You're clear" only after checking, and shows what it checked.
 
 ## Principles
 
-1. Never say "clear" without proof. Stale, undated or unreadable things make it "almost clear", with the reason.
+1. Never say "clear" without showing what was checked. Stale, undated or unreadable things make it "almost clear", with the reason.
 2. Every claim shows the teacher's own words behind it.
 3. No grades on screen in v1. No streaks, no shame.
 4. Nothing leaves the device unless the student shares it, after seeing exactly what is in it.
@@ -73,24 +73,57 @@ Dates are kept as wall-clock text. Campus sends UTC instants ("2026-01-15T04:59:
 - **dates**: "Due Tomorrow, 11:59 PM", "Friday, 11:59 PM", "Mar 3", "24.12.2026", "03/04". On a missing list a bare weekday is in the past. 03/04 follows the student's day/month setting.
 - **fineprint(text)** -> `{ kind, units, minutesGiven?, flags[], evidence[] }`. Ranges, odd/even/every nth, skips, pages, chapters, words, given minutes. Flags: quiz, person, bring, on-paper, in-class, optional. Every finding carries the character span it came from. Counting is capped at 400 units.
 - **read(text | file)**: picks the Classroom, Campus JSON, calendar or general reader. Returns sightings plus lines it could not use, which are shown.
-- **match**: within one class, score = 0.5 title overlap + 0.3 nearness of dates + 0.2 same numbers; a title of 45+ characters that is the beginning of the other counts as full overlap (Campus cuts at 50). Different numbers in otherwise equal titles never match ("HW 2" / "HW 3"). 0.6 joins, 0.4 to 0.6 asks, never two from the same source. Class names are matched the same way and can be corrected; corrections are remembered.
-- **three**: blocks of units, middle one of each sampled, estimate = sum over blocks of (left x time per unit), spread from c = 0.4. A stuck block is locked and not counted as minutes.
-- **pace**: for untried work, minutes per unit by type, pulled towards the student's own measured times for that class: (6 x default + sum of measured) / (6 + n).
+- **match**: see below. Class names are matched the same way and can be corrected; corrections are remembered.
+- **three**: 3 or more units are cut into 3 blocks and the middle one of each is tried. With block pace t and n units left: m = sum(n t), s = 0.4 sqrt(sum(t^2 (n + n^2))). Fewer than 3 units use pace. Stuck blocks keep the slowest measured pace.
+- **pace**: for untried work, minutes per unit by type, pulled towards the student's own measured times for that class: (2 x default + sum of measured) / (2 + n).
 - **clear**: see below.
 - **findings**: records disagree; last time to ask; needs a person; due on a day off.
-- **share**: class -> compressed text for a link or QR. Only titles, dates, instructions, points. Sender unticks items first.
-- **ticket**: hand-off text for any AI chat, and a reader for its one-line answer `DUEBIRD <code> | <units> | ready or not yet | <note>`. "Ready" is a claim: the block unlocks when the student does one alone.
+- **share**: class -> compressed text for a link. See below.
+- **ticket**: hand-off text for any AI chat, and a reader for its one-line answer `DUEBIRD <code> | <units> | ready or not yet | <note>`. "Ready" is only a claim: it never removes minutes, and the block unlocks when the student does one alone.
 - **learn**: topic words -> search links on Khan Academy, YouTube, Wikipedia, CK-12, PhET, GeoGebra, chosen by subject.
 - **remind**: .ics with one duration-type alarm per event.
 
-## Clear, exactly
+## Clear, exactly (revision 2, after the critic)
 
-1. Each unfinished item needs m + 0.84 s minutes. Quiz items without units get a 25 minute review.
-2. Items over 90 minutes are cut into 45 minute parts with evenly spaced inner deadlines, so "can wait" never means "leave it all to the last night".
-3. Free time = evenings between two set times plus any free periods, on each day from now. Future windows are cut to 75% of their length.
-4. Take parts from latest deadline to earliest and place each as late as it fits before its deadline. What lands in tonight is **tonight**. The rest has a named slot, which is the reason it can wait.
-5. What does not fit is said plainly, with the shortfall in minutes.
-6. **Clear** = nothing in tonight, no overdue work open, every source used in the last 30 days was checked since 2 pm today (or within 12 hours on days off), nothing undated. Otherwise **almost clear** plus the reasons.
+**Days.** A day starts at 4 am, so 12:30 am still belongs to last night. Each day has one free window: school days (default 17:00 to 22:00) and days off (default 11:00 to 17:00). The defaults are shown on screen until the student confirms them. School start and end default to 08:00 and 15:00.
+
+**Real deadline.**
+- A due time is used as given.
+- No time given: start of school that day.
+- 11:59 pm on work flagged quiz, bring, on paper or in class: start of school that day.
+
+**Minutes.** Each unfinished item has total T = m + 0.84 s and left R. Every kind of work has a default, so nothing is ever zero: 10 minutes minimum while unfinished. Stuck blocks count at the pace of the slowest measured block, and are marked stuck. Words are a quantity, not units. Finished means the student said it is handed in, or a school system shows turned in or graded. "All parts done" is not finished: it becomes a 5 minute "hand it in".
+
+**Placing work.** Work can be split across days, so placing is by minutes:
+1. A future day holds 75% of its window. For a deadline inside the window, clip first, then take 75%.
+2. Go through items from latest deadline to earliest. Put each one's minutes on the latest days that still have room before its deadline.
+3. Whatever finds no room lands in **tonight**.
+4. Anything due before the next free window starts is tonight in full, whatever its size.
+5. Pace for big work (T over 60 min): it was added at A and is due at D. If less is done than the straight line from A to D asks for by the end of tonight, tonight gets one part of at most 45 minutes. Never more than one pace part per item per night. A is stored, so the line does not slide.
+6. An item that waits shows the first day it was placed on.
+7. If tonight needs more minutes than are left before the window closes, say so with the number.
+
+**Verdict.**
+- **Tonight**: anything in tonight, or late work still open. Late work can be "let go", which keeps it on the list but out of the verdict.
+- **Almost clear**: nothing to do, but something is unproven. Each reason is listed with a button that settles it: a page not checked since school last ended; sections that were closed when the page was read; items with no date; lines that could not be read; pairs that may be the same; nothing ever checked.
+- **Clear**: none of the above.
+- "I looked, nothing new" counts as a check and is shown as the student's word, not ours.
+
+**Checks** are kept per page kind and class (Classroom to-do list, one class page, Campus list, calendar file), never per whole system. One-off text, typed items and friend links are not checks. A page read more than 6 hours after it loaded does not count, and its "tomorrow" is resolved from when it loaded, if known. Pasted pages show the resolved date for the student to confirm.
+
+## Matching, exactly
+- Never two from the same source. Status "not turned in" from Campus is ignored: it is shown on graded work too.
+- Overlap = shared words / all words, after common short forms (homework = hw, chapter = ch).
+- score = 0.5 overlap + 0.3 max(0, 1 - days/3) + 0.2 if both have numbers and they are equal.
+- Joins on its own only at 0.6 or more **and** overlap 0.5 or more **and** numbers that do not conflict. 0.4 to 0.6 asks. A 45+ character beginning counts as full overlap, unless it fits several items, then it asks.
+- The student can join or split by hand and it is remembered.
+- Turned in on one side and missing on the other is a finding, not a silent choice.
+
+## Sharing, exactly
+Titles, dates, points. Instructions are off unless switched on, with a warning about personal arrangements. On the way in: https links only, text only, at most 64 KB after unpacking and 100 items, never later than a teacher's date, never marks work done.
+
+## Storage, exactly
+localStorage document with a revision number. Before each save the stored revision is re-read; if another tab saved, the change is applied to that newer copy. Other tabs refresh on the storage event. The page says "on this device only" and offers a backup file, because Safari can clear storage after 7 days without a visit.
 
 ## Web
 

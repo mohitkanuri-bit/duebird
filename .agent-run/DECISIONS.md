@@ -6,3 +6,5 @@
 - **004 Works with any AI chat first, MCP second.** Consumer Claude is 18+; ChatGPT and Gemini allow 13+; school rules differ.
 - **005 No grades in v1.** The first user does not want them, and checking grades can feed worry.
 - **006 Wall-clock dates.** Homework is due at a local time. Storing instants caused off-by-one-day errors in similar projects.
+- **007 Critic round 1: 15 findings, all accepted except part of 15.** Learning links, reminders and the AI connector stay because the owner asked for them; QR codes move to a later wave and the connector is built last.
+- **008 Work is placed by minutes, not whole blocks.** Whole blocks made an 80 minute job land in tonight every night.
