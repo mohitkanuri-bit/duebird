@@ -5,6 +5,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { type Page, readAnything } from '../core/read/index.ts';
 import { type Wall, wallFromDate } from '../core/time.ts';
 import { AddView } from './add.tsx';
+import { KeepConnected } from './connect.tsx';
 import { endSample, eraseAll, isSample, problem, unreadableCopy, useDb } from './db.ts';
 import { FriendView } from './friend.tsx';
 import { type Grabbed, readGrab } from './grab.ts';
@@ -61,6 +62,7 @@ function App() {
   return (
     <>
       <Trouble />
+      <KeepConnected state={state} />
       {isSample() && (
         <div class="sample">
           <span>This is a made-up week. Change anything you like.</span>

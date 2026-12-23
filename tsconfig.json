@@ -17,7 +17,9 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "noEmit": true,
+    "allowJs": true,
+    "checkJs": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["src", "test", "e2e", "grab", "connect/src", "*.config.ts"]
+  "include": ["src", "test", "e2e", "grab", "connect", "*.config.ts"]
 }

@@ -37,8 +37,12 @@ export function topicOf(view: View): string {
       .replace(/[-–]\s/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
-  const t = from(view.title);
-  return t.length >= 3 ? t.slice(0, 80) : '';
+  const title = from(view.title);
+  if (title.length >= 3) return title.slice(0, 80);
+  // "p. 214 #1-29 odd" has no topic, but "Mole ratios. Show your setup." starts with one.
+  const first = from(view.text.split(/[.\n;:!?]/)[0] ?? '');
+  const n = first.split(' ').length;
+  return first.length >= 3 && n <= 5 ? first : '';
 }
 
 export function placesFor(view: View, topic: string): Place[] {

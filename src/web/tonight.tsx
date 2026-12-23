@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { SOURCE_NAME, type State } from '../core/model.ts';
 import { dateOf, sayDay, sayDue, sayMinutes, sayTime, timeOf, type Wall } from '../core/time.ts';
 import { isFresh, type Job, type Plan, planTonight } from '../core/tonight.ts';
+import { Suggestions } from './connect.tsx';
 import { ItemSheet } from './item.tsx';
 import { ReasonRow } from './reasons.tsx';
 import { type Mood, Sky } from './sky.tsx';
@@ -102,7 +103,7 @@ export function TonightView({ state, now }: { state: State; now: Wall }) {
           {j.view.due && <span class="due"> due {sayDue(j.view.due, p.day)}</span>}
         </span>
         <span class="side">
-          {j.until ? `Can wait until ${sayDay(j.until, p.day)}` : sayMinutes(j.minutes)}
+          {j.until ? `until ${sayDay(j.until, p.day)}` : sayMinutes(j.minutes)}
         </span>
         {j.why === 'pace' && (
           <span class="why">A part of something bigger, so it doesn't pile up at the end</span>
@@ -125,6 +126,7 @@ export function TonightView({ state, now }: { state: State; now: Wall }) {
         <Proof state={state} now={now} />
       </Sky>
       <main class="paper">
+        <Suggestions state={state} now={now} />
         {p.tonight.length > 0 && <ul class="rows">{p.tonight.map(row)}</ul>}
         {p.late.length > 0 && (
           <section>

@@ -95,7 +95,7 @@ export function Sky({
         </g>
         <path
           class="line"
-          d={`M-900 40Q-200 104 0 ${wireY(0)}Q${W / 2} ${wireY(W / 2) + 14} ${W} ${wireY(W)}Q${W + 200} 104 ${W + 900} 40`}
+          d={`M-900 52Q-300 62 0 ${wireY(0)}Q${W / 2} ${wireY(W / 2) + 14} ${W} ${wireY(W)}Q${W + 300} 62 ${W + 900} 52`}
         />
         {shown.map((b) => {
           const x = xs.get(b.id) ?? 0;

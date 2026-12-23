@@ -723,9 +723,12 @@ legend {
 .inline select {
   width: auto;
 }
+.classes li input {
+  grid-column: 1 / -1;
+}
 .classes li {
   display: grid;
-  grid-template-columns: 1fr 9rem;
+  grid-template-columns: 9rem 1fr;
   gap: 0 0.6rem;
   padding: 0.5rem 0;
   border-bottom: 1px solid var(--soft);
@@ -733,6 +736,22 @@ legend {
 .top section p + .actions,
 .top section p + button {
   margin-top: 0.75rem;
+}
+
+pre {
+  background: var(--sheet);
+  border-radius: 10px;
+  padding: 0.8rem;
+  overflow-x: auto;
+  font-size: 0.85rem;
+}
+.plain-list {
+  padding-left: 1.3rem;
+  display: grid;
+  gap: 1rem;
+}
+.plain-list button {
+  margin-top: 0.6rem;
 }
 
 nav {

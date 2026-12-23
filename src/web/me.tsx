@@ -4,6 +4,7 @@ import { type Settings, type State, viewAll } from '../core/model.ts';
 import { calendarFile } from '../core/remind.ts';
 import { parseState } from '../core/store.ts';
 import { dateOf, sayDay, type Wall } from '../core/time.ts';
+import { ConnectSetup } from './connect.tsx';
 import { eraseAll, isSample, replaceAll, update } from './db.ts';
 import { download, toast } from './ui.tsx';
 
@@ -239,6 +240,8 @@ export function MeView({ state, now }: { state: State; now: Wall }) {
           </ul>
         </section>
       )}
+
+      {!isSample() && <ConnectSetup state={state} />}
 
       <section>
         <h2>Dates like 03/04</h2>

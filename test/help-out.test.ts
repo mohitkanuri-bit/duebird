@@ -52,6 +52,10 @@ describe('places to learn', () => {
       'Stoichiometry',
     );
     expect(topicOf(v('Unit 3 HW 2', 'Algebra'))).toBe('');
+    const s = student([
+      sees('classroom', 'p. 214 #1-29 odd', { text: 'Mole ratios. Show your setup.' }),
+    ]);
+    expect(topicOf(first(s))).toBe('Mole ratios');
   });
   it('fits the subject and escapes what is typed', () => {
     const p = placesFor(v('Lab', 'AP Chemistry'), 'a&b c');

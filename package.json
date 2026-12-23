@@ -20,15 +20,23 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.12",
+    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
     "@playwright/test": "^1.63.0",
     "@types/node": "^22.20.8",
+    "preact": "^11.3.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
     "vite-plugin-singlefile": "^2.3.4",
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
-    "preact": "^11.3.0"
-  }
+    "@modelcontextprotocol/server": "2.6",
+    "zod": "^4.6.7"
+  },
+  "bin": {
+    "duebird-connect": "connect/server.mjs"
+  },
+  "files": [
+    "connect"
+  ]
 }
