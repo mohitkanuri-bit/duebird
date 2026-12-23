@@ -1,0 +1,20 @@
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
+.vite/
+.agent-run/run.lock
+# a student's own data must never end up here
+*.duebird
+duebird-backup*.json
