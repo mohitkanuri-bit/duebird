@@ -32,8 +32,9 @@ def git(*args: str) -> str:
 
 def main() -> int:
     checks = {name: re.compile(p) for name, p in PATTERNS.items()}
-    for word in filter(None, os.environ.get("DUEBIRD_PRIVATE", "").split(",")):
-        checks["private word"] = re.compile(re.escape(word.strip()), re.IGNORECASE)
+    words = [w for w in os.environ.get("DUEBIRD_PRIVATE", "").split(",") if w.strip()]
+    for n, word in enumerate(words, 1):
+        checks[f"private word {n}"] = re.compile(re.escape(word.strip()), re.IGNORECASE)
     texts: list[tuple[str, str]] = []
     for name in git("ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0"):
         if name and Path(name).is_file():
