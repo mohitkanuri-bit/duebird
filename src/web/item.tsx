@@ -57,7 +57,7 @@ export function ItemSheet({ view, state, now }: { view: View; state: State; now:
   return (
     <div class="sheet">
       {findings.map((f) => (
-        <div class={`finding ${f.kind}`} key={f.kind + f.text}>
+        <div class="finding" key={f.kind + f.text}>
           <p>{f.text}</p>
           {f.quote && <Quoted q={f.quote} />}
           {f.kind === 'conflict' && (

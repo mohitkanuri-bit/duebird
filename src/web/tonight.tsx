@@ -33,7 +33,7 @@ function headline(p: Plan, evening: string): { mood: Mood; title: string; sub: s
   else if (over >= 5)
     sub += ` That is ${sayMinutes(over)} more than you have left. Start with the first one.`;
   else
-    sub += ` Start by ${sayTime(timeOf(p.window.end - need))} and you're done by ${sayTime(timeOf(p.window.end))}.`;
+    sub += ` Start by ${sayTime(timeOf(Math.floor((p.window.end - need) / 5) * 5))} and you're done by ${sayTime(timeOf(p.window.end))}.`;
   const what = p.tonight.length ? `${things(n)} ${evening}.` : `${things(n)} late.`;
   return { mood: 'busy', title: what, sub };
 }
