@@ -2,6 +2,7 @@
  * Three First. Try three problems spread over the sheet and two things become known: how long the rest
  * takes, and which part you cannot do yet. People guess their own homework time badly; three tries do not.
  */
+import type { UnitKind } from './fineprint.ts';
 import type { Mark } from './model.ts';
 
 export interface Block {
@@ -45,8 +46,21 @@ export interface Scout {
   stuck: { units: string[]; at: string }[];
 }
 
-export function scout(units: string[], marks: Record<string, Mark>, fallbackPace: number): Scout {
-  const blocks: BlockState[] = blocksOf(units.length).map((b) => {
+/**
+ * `inOrder` is for reading and slides: nobody reads page 50 before page 40, so the first ones are
+ * timed instead of three spread out.
+ */
+export function scout(
+  units: string[],
+  marks: Record<string, Mark>,
+  fallbackPace: number,
+  inOrder = false,
+): Scout {
+  const firstOpen = units.findIndex((u) => marks[u]?.state !== 'done');
+  const plan = inOrder
+    ? [{ from: 0, to: units.length - 1, pick: Math.max(0, firstOpen) }]
+    : blocksOf(units.length);
+  const blocks: BlockState[] = plan.map((b) => {
     const inside = units.slice(b.from, b.to + 1).map((u, i) => ({ i: b.from + i, m: marks[u] }));
     const timed = inside.flatMap(({ m }) => (m?.state === 'done' && m.minutes ? [m.minutes] : []));
     const lastStuck = inside.findLast(({ m }) => m?.state === 'stuck')?.i;
@@ -96,3 +110,6 @@ export function scout(units: string[], marks: Record<string, Mark>, fallbackPace
     ),
   };
 }
+
+export const readsInOrder = (kind: UnitKind | undefined) =>
+  kind === 'page' || kind === 'chapter' || kind === 'slide' || kind === 'step';

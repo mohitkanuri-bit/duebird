@@ -144,6 +144,9 @@ interface Counted {
   end: number;
 }
 
+const MENTION =
+  /\b(?:until|till|after|before|since|past|from|starting(?: at| with)?|like|see|example|hint|for|on|in|of|with|at|than|unless|beyond|through|not)(?:\s+(?:problem|question|number|no\.?|page|p\.?))?\s*$/i;
+
 function listAfter(
   text: string,
   lead: string,
@@ -156,6 +159,8 @@ function listAfter(
   for (const m of text.matchAll(re)) {
     const got = expandList(m[1] ?? '');
     if (!got) continue;
+    // "no calculator until #20", "see #4": a mention, not more work.
+    if (got.full === 1 && MENTION.test(text.slice(0, m.index))) continue;
     let labels = got.labels;
     if (m[2]) {
       const drop = new Set(expandList(m[2])?.labels ?? []);

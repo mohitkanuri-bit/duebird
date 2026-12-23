@@ -33,6 +33,16 @@ describe('counting the work', () => {
     expect(finePrint('HW', 'p. 20 #1-5 and p. 24 #1-5').units).toHaveLength(10);
   });
 
+  it.each([
+    ['p. 214 #1-29 odd. No calculator until #20.', 15],
+    ['#1-10, see #4 for an example', 10],
+    ['#1-10. Draw a graph for #7', 10],
+    ['#1-10 and #14', 11],
+    ['#1-10. Also #14', 11],
+  ])('a number mentioned in passing is not more work: %s', (text, n) => {
+    expect(finePrint(text).units).toHaveLength(n);
+  });
+
   it('knows what a hurried reader would think', () => {
     expect(finePrint('p. 214 #1-29 odd')).toMatchObject({ looksLike: 29 });
     expect(finePrint('Read pp. 40-62').looksLike).toBeUndefined();

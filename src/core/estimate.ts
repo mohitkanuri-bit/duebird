@@ -1,6 +1,6 @@
 import type { Kind, UnitKind } from './fineprint.ts';
 import type { State, View } from './model.ts';
-import { scout } from './three.ts';
+import { readsInOrder, scout } from './three.ts';
 
 /** Minutes for each unit before anything is known about the student. Guesses, replaced by real times. */
 const PER_UNIT: Record<UnitKind, number> = {
@@ -75,7 +75,7 @@ export function estimate(view: View, state: State): Estimate {
     how = 'yours';
   } else if (kind) {
     const pace = unitPace(state, view.classId, kind);
-    const s = scout(view.units, view.item.marks, pace.minutes);
+    const s = scout(view.units, view.item.marks, pace.minutes, readsInOrder(kind));
     if (s.left) {
       ({ mean, spread } = s.left);
       how = 'measured';

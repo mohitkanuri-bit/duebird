@@ -1,0 +1,10 @@
+{
+  "name": "Duebird",
+  "short_name": "Duebird",
+  "description": "All your homework on one list, and an honest answer: am I done for tonight?",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f3f5fb",
+  "theme_color": "#5b5fa8",
+  "icons": [{ "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

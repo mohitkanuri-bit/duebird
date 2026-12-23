@@ -4,7 +4,7 @@
  * mark work as done or shorten the plan.
  */
 import type { Item, View } from './model.ts';
-import { scout } from './three.ts';
+import { readsInOrder, scout } from './three.ts';
 
 /** A short code that ties an answer to one item. */
 export function codeOf(item: Item): string {
@@ -23,7 +23,7 @@ const RULES = `Rules for you, the tutor:
 
 /** The part of the work this ticket is about. */
 export function ticketUnits(view: View): string[] {
-  const s = scout(view.units, view.item.marks, 3);
+  const s = scout(view.units, view.item.marks, 3, readsInOrder(view.print.unitKind));
   if (s.stuck[0]) return s.stuck[0].units;
   const marked = view.units.filter((u) => view.item.marks[u]?.state === 'stuck');
   return marked.length ? marked : view.units.filter((u) => view.item.marks[u]?.state !== 'done');

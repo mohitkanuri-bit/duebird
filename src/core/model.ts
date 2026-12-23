@@ -203,6 +203,13 @@ function quotesOf(s: Sighting, p: FinePrint): Quote[] {
   }));
 }
 
+/** "Biology - Period 2" is Biology to the student. */
+export const shortClass = (name: string) =>
+  name.replace(
+    /\s*[-–,|]?\s*\(?\b(?:period|per|pd|section|sec|block)\.?\s*[\w-]{1,4}\)?\s*$/i,
+    '',
+  ) || name;
+
 export function viewItem(item: Item, className: string, settings: Settings, now: Wall): View {
   const sightings = item.sightings.toSorted(
     (a, b) => TITLE_ORDER.indexOf(a.source) - TITLE_ORDER.indexOf(b.source),
@@ -277,5 +284,5 @@ export function viewAll(state: State, now: Wall): View[] {
   const names = new Map(state.classes.map((c) => [c.id, c]));
   return state.items
     .filter((i) => !names.get(i.classId)?.retired)
-    .map((i) => viewItem(i, names.get(i.classId)?.name ?? '', state.settings, now));
+    .map((i) => viewItem(i, shortClass(names.get(i.classId)?.name ?? ''), state.settings, now));
 }
