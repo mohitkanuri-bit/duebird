@@ -13,3 +13,4 @@
 - **011 The site workflow skips when GitHub Pages is off.** Only the owner can switch it on, and a red mark on every push would hide real failures.
 - **012 Finished work joins other work only on the same title and the same date.** Audit round 1 found 13 ways to get a false "clear"; most came from joining on likeness. Any extra word now means a question to the student.
 - **013 A list is read back before it is saved.** Anything the app could not open again is refused at the moment of saving, not discovered on the next visit.
+- **014 `scripts/ship.sh` before every push.** Reading shortened test output let one failing test reach `main` at 04:00.

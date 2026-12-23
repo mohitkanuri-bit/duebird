@@ -112,7 +112,7 @@ test('a pasted Classroom page becomes the list, and counts as checked only when 
 test('the button reads a school page, frames included', async ({ page, context }, info) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/#add');
-  await page.getByText('the Duebird button').first().click();
+  await page.locator('summary').filter({ hasText: 'the Duebird button' }).click();
   // A phone has no bar to drag to, so there the address is copied.
   await page.getByRole('button', { name: "Copy the button's address" }).click();
   await expect(page.getByText(/^Copied/)).toBeVisible();
