@@ -8,6 +8,9 @@ interface Toast {
   text: string;
   undo: boolean;
 }
+/** The preview runs inside another app, where links with data and downloads do not work. */
+export const PREVIEW = import.meta.env.MODE === 'preview';
+
 let show: ((t: Toast) => void) | null = null;
 export const toast = (text: string, canUndo = false) => show?.({ text, undo: canUndo });
 

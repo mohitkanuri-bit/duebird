@@ -4,7 +4,7 @@ import { packClass, shareable } from '../core/share.ts';
 import { logicalDay, sayDue, type Wall } from '../core/time.ts';
 import { appUrl } from './grab.ts';
 import { ItemSheet } from './item.tsx';
-import { copy } from './ui.tsx';
+import { copy, PREVIEW } from './ui.tsx';
 
 const order = (a: View, b: View) =>
   Number(a.finished || a.item.letGo) - Number(b.finished || b.item.letGo) ||
@@ -32,14 +32,16 @@ export function WorkView({ state, now }: { state: State; now: Wall }) {
             <section key={c.id}>
               <div class="class-head">
                 <h2>{shortClass(c.name)}</h2>
-                <button
-                  type="button"
-                  class="plain"
-                  aria-expanded={sharing === c.id}
-                  onClick={() => setSharing(sharing === c.id ? null : c.id)}
-                >
-                  Send to a classmate
-                </button>
+                {!PREVIEW && (
+                  <button
+                    type="button"
+                    class="plain"
+                    aria-expanded={sharing === c.id}
+                    onClick={() => setSharing(sharing === c.id ? null : c.id)}
+                  >
+                    Send to a classmate
+                  </button>
+                )}
               </div>
               {sharing === c.id && (
                 <Share

@@ -3,7 +3,7 @@ import { sayUnits } from '../core/fineprint.ts';
 import type { State } from '../core/model.ts';
 import { type Proposal, readProposals, snapshotOf } from '../core/snapshot.ts';
 import type { Wall } from '../core/time.ts';
-import { changeItem, now as clock, isSample } from './db.ts';
+import { box, changeItem, now as clock, isSample } from './db.ts';
 import { copy } from './ui.tsx';
 
 const KEY = 'duebird.connect';
@@ -18,7 +18,7 @@ const listeners = new Set<() => void>();
 const tell = () => {
   for (const l of listeners) l();
 };
-const saved = () => localStorage.getItem(KEY);
+const saved = () => box.get(KEY);
 
 /** Sends the plan to the program on this computer and picks up suggestions. Runs only once paired. */
 async function sync(state: State): Promise<void> {
@@ -170,7 +170,7 @@ export function ConnectSetup({ state }: { state: State }) {
               class="main"
               disabled={!/^\d{4}-?\d{4}$/.test(code.trim())}
               onClick={() => {
-                localStorage.setItem(KEY, code.trim().replace(/^(\d{4})-?(\d{4})$/, '$1-$2'));
+                box.set(KEY, code.trim().replace(/^(\d{4})-?(\d{4})$/, '$1-$2'));
                 link = 'connecting';
                 tell();
                 void sync(state);
@@ -187,7 +187,7 @@ export function ConnectSetup({ state }: { state: State }) {
           type="button"
           class="plain"
           onClick={() => {
-            localStorage.removeItem(KEY);
+            box.remove(KEY);
             link = 'off';
             raw = [];
             tell();

@@ -8,7 +8,7 @@ import { type Mark, SOURCE_NAME, type State, type View } from '../core/model.ts'
 import { readsInOrder, scout } from '../core/three.ts';
 import { type Ask, codeOf, makeTicket, readAnswer } from '../core/ticket.ts';
 import { sayMinutes, type Wall } from '../core/time.ts';
-import { changeItem, now as clock, update } from './db.ts';
+import { box, changeItem, now as clock, update } from './db.ts';
 import { copy, Out, Quoted, toast } from './ui.tsx';
 
 const TIMER = 'duebird.timer';
@@ -19,7 +19,7 @@ interface Running {
 }
 const readTimer = (): Running | null => {
   try {
-    return JSON.parse(localStorage.getItem(TIMER) ?? 'null') as Running | null;
+    return JSON.parse(box.get(TIMER) ?? 'null') as Running | null;
   } catch {
     return null;
   }
@@ -133,8 +133,8 @@ function Units({ view, state }: { view: View; state: State }) {
   const long = kind === 'step';
 
   const run = (t: Running | null) => {
-    if (t) localStorage.setItem(TIMER, JSON.stringify(t));
-    else localStorage.removeItem(TIMER);
+    if (t) box.set(TIMER, JSON.stringify(t));
+    else box.remove(TIMER);
     setTimer(t);
   };
   const next = (after?: string): string | null => {

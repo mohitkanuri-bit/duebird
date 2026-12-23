@@ -6,13 +6,23 @@ import { type Page, readAnything } from '../core/read/index.ts';
 import { type Wall, wallFromDate } from '../core/time.ts';
 import { AddView } from './add.tsx';
 import { KeepConnected } from './connect.tsx';
-import { endSample, eraseAll, isSample, problem, unreadableCopy, useDb } from './db.ts';
+import {
+  canSave,
+  endSample,
+  eraseAll,
+  isSample,
+  problem,
+  startSample,
+  unreadableCopy,
+  useDb,
+} from './db.ts';
 import { FriendView } from './friend.tsx';
 import { type Grabbed, readGrab } from './grab.ts';
 import { MeView } from './me.tsx';
 import { Review } from './review.tsx';
+import { sampleState } from './sample.ts';
 import { TonightView } from './tonight.tsx';
-import { download, Toasts } from './ui.tsx';
+import { download, PREVIEW, Toasts } from './ui.tsx';
 import { Welcome } from './welcome.tsx';
 import { WorkView } from './work.tsx';
 
@@ -166,7 +176,16 @@ function GrabView({
 function Trouble() {
   const p = problem();
   const copy = unreadableCopy();
-  if (!p) return null;
+  if (!p) {
+    if (canSave || PREVIEW) return null;
+    return (
+      <div class="trouble" role="alert">
+        <p>
+          This browser does not let Duebird save. Your list will be gone when you close this tab.
+        </p>
+      </div>
+    );
+  }
   return (
     <div class="trouble" role="alert">
       <p>{p}</p>
@@ -190,8 +209,11 @@ function Trouble() {
 
 const root = document.getElementById('app');
 if (!root) throw new Error('The page is missing its #app element.');
+// The preview opens on the sample week.
+if (PREVIEW) startSample(sampleState(wallFromDate(new Date())));
 render(<App />, root);
-if ('serviceWorker' in navigator && import.meta.env.PROD && isSecureContext) {
+
+if ('serviceWorker' in navigator && !PREVIEW && import.meta.env.PROD && isSecureContext) {
   navigator.serviceWorker
     .register('./sw.js')
     .catch((e: unknown) => console.warn('Offline use is not available:', e));

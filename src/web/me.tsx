@@ -6,7 +6,7 @@ import { parseState } from '../core/store.ts';
 import { dateOf, sayDay, type Wall } from '../core/time.ts';
 import { ConnectSetup } from './connect.tsx';
 import { eraseAll, isSample, replaceAll, update } from './db.ts';
-import { download, toast } from './ui.tsx';
+import { download, PREVIEW, toast } from './ui.tsx';
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const setSettings = (change: Partial<Settings>) =>
@@ -140,44 +140,46 @@ export function MeView({ state, now }: { state: State; now: Wall }) {
         )}
       </section>
 
-      <section>
-        <h2>Reminders</h2>
-        <p>
-          A web page can't wake your phone once it is closed. Your calendar app can. This file puts
-          every deadline in it, each with one alert.
-        </p>
-        <label class="inline">
-          Remind me
-          <select
-            value={String(s.reminderMinutes)}
-            onChange={(e) => setSettings({ reminderMinutes: Number(e.currentTarget.value) })}
+      {!PREVIEW && (
+        <section>
+          <h2>Reminders</h2>
+          <p>
+            A web page can't wake your phone once it is closed. Your calendar app can. This file
+            puts every deadline in it, each with one alert.
+          </p>
+          <label class="inline">
+            Remind me
+            <select
+              value={String(s.reminderMinutes)}
+              onChange={(e) => setSettings({ reminderMinutes: Number(e.currentTarget.value) })}
+            >
+              <option value="60">1 hour before</option>
+              <option value="180">3 hours before</option>
+              <option value="720">12 hours before</option>
+              <option value="1440">1 day before</option>
+            </select>
+          </label>
+          <button
+            type="button"
+            class="soft"
+            disabled={!upcoming.length}
+            onClick={() => {
+              download(
+                'homework.ics',
+                calendarFile(upcoming, s.reminderMinutes, now),
+                'text/calendar',
+              );
+              toast(`${upcoming.length} deadlines saved. Open the file to add them.`);
+            }}
           >
-            <option value="60">1 hour before</option>
-            <option value="180">3 hours before</option>
-            <option value="720">12 hours before</option>
-            <option value="1440">1 day before</option>
-          </select>
-        </label>
-        <button
-          type="button"
-          class="soft"
-          disabled={!upcoming.length}
-          onClick={() => {
-            download(
-              'homework.ics',
-              calendarFile(upcoming, s.reminderMinutes, now),
-              'text/calendar',
-            );
-            toast(`${upcoming.length} deadlines saved. Open the file to add them.`);
-          }}
-        >
-          Get the calendar file
-        </button>
-        <p class="meta">
-          After importing, open one entry and check that it has an alert. Google Calendar sometimes
-          drops them.
-        </p>
-      </section>
+            Get the calendar file
+          </button>
+          <p class="meta">
+            After importing, open one entry and check that it has an alert. Google Calendar
+            sometimes drops them.
+          </p>
+        </section>
+      )}
 
       {state.classes.length > 0 && (
         <section>
@@ -241,7 +243,7 @@ export function MeView({ state, now }: { state: State; now: Wall }) {
         </section>
       )}
 
-      {!isSample() && <ConnectSetup state={state} />}
+      {!isSample() && !PREVIEW && <ConnectSetup state={state} />}
 
       <section>
         <h2>Dates like 03/04</h2>
@@ -267,7 +269,7 @@ export function MeView({ state, now }: { state: State; now: Wall }) {
         </div>
       </section>
 
-      {!isSample() && (
+      {!isSample() && !PREVIEW && (
         <section>
           <h2>Your list lives on this device only</h2>
           <p>

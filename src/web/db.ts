@@ -22,8 +22,32 @@ function localeDayFirst(): boolean {
   return parts.findIndex((p) => p.type === 'day') < parts.findIndex((p) => p.type === 'month');
 }
 
+/** Some browsers switch storage off, in private windows or inside other apps. Then the list lives in memory. */
+const memory = new Map<string, string>();
+function works(): boolean {
+  try {
+    localStorage.setItem('duebird.test', '1');
+    localStorage.removeItem('duebird.test');
+    return true;
+  } catch {
+    return false;
+  }
+}
+export const canSave = works();
+export const box = {
+  get: (k: string) => (canSave ? localStorage.getItem(k) : (memory.get(k) ?? null)),
+  set: (k: string, v: string) => {
+    if (canSave) localStorage.setItem(k, v);
+    else memory.set(k, v);
+  },
+  remove: (k: string) => {
+    if (canSave) localStorage.removeItem(k);
+    else memory.delete(k);
+  },
+};
+
 function load(): State {
-  raw = localStorage.getItem(KEY);
+  raw = box.get(KEY);
   return raw ? parseState(raw) : emptyState(localeDayFirst());
 }
 
@@ -53,7 +77,7 @@ export function update(fn: (s: State) => State): void {
   try {
     const base = load();
     const next = { ...fn(base), rev: base.rev + 1 };
-    localStorage.setItem(KEY, JSON.stringify(next));
+    box.set(KEY, JSON.stringify(next));
     undoable = { before: base, rev: next.rev };
     current = next;
   } catch (e) {
@@ -88,12 +112,12 @@ export function endSample(): void {
 
 export function replaceAll(s: State): void {
   broken = null;
-  localStorage.setItem(KEY, JSON.stringify(s));
+  box.set(KEY, JSON.stringify(s));
   current = s;
   tell();
 }
 export function eraseAll(): void {
-  localStorage.removeItem(KEY);
+  box.remove(KEY);
   broken = null;
   current = emptyState(localeDayFirst());
   tell();

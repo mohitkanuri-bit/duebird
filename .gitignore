@@ -18,3 +18,4 @@ desktop.ini
 # a student's own data must never end up here
 *.duebird
 duebird-backup*.json
+dist-preview/

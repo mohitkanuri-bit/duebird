@@ -7,7 +7,7 @@ import { update } from './db.ts';
 import { grabLink } from './grab.ts';
 import { go } from './reasons.tsx';
 import { Review } from './review.tsx';
-import { copy, Out, toast } from './ui.tsx';
+import { copy, Out, PREVIEW, toast } from './ui.tsx';
 
 const MAX_FILE = 5_000_000;
 
@@ -178,35 +178,37 @@ export function Guides({ state }: { state: State }) {
           file and open it with the button above.
         </p>
       </details>
-      <details>
-        <summary>One click on a laptop: the Duebird button</summary>
-        <p>
-          Drag this to your bookmarks bar. On any school page, click it, and Duebird opens with that
-          page read.
-        </p>
-        <p>
-          {/* biome-ignore lint/a11y/useValidAnchor: its address is set by dragOnly */}
-          <a class="grab" ref={dragOnly(button)}>
-            Send to Duebird
-          </a>
-        </p>
-        <p>
-          No bookmarks bar?{' '}
-          <button
-            type="button"
-            class="plain"
-            onClick={() =>
-              copy(button, 'Copied. Make a new bookmark and paste this as its address.')
-            }
-          >
-            Copy the button's address
-          </button>
-        </p>
-        <p>
-          It reads only the page you click it on, only when you click it. Some school laptops block
-          it; pasting always works.
-        </p>
-      </details>
+      {!PREVIEW && (
+        <details>
+          <summary>One click on a laptop: the Duebird button</summary>
+          <p>
+            Drag this to your bookmarks bar. On any school page, click it, and Duebird opens with
+            that page read.
+          </p>
+          <p>
+            {/* biome-ignore lint/a11y/useValidAnchor: its address is set by dragOnly */}
+            <a class="grab" ref={dragOnly(button)}>
+              Send to Duebird
+            </a>
+          </p>
+          <p>
+            No bookmarks bar?{' '}
+            <button
+              type="button"
+              class="plain"
+              onClick={() =>
+                copy(button, 'Copied. Make a new bookmark and paste this as its address.')
+              }
+            >
+              Copy the button's address
+            </button>
+          </p>
+          <p>
+            It reads only the page you click it on, only when you click it. Some school laptops
+            block it; pasting always works.
+          </p>
+        </details>
+      )}
     </section>
   );
 }

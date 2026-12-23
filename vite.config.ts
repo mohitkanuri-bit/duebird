@@ -1,4 +1,5 @@
 import type { Plugin } from 'vite';
+import { viteSingleFile } from 'vite-plugin-singlefile';
 import { defineConfig } from 'vitest/config';
 
 /** Writes sw.js with the exact files of this build, so the page opens with no connection. */
@@ -37,10 +38,29 @@ addEventListener('fetch', (e) => {
   };
 }
 
+/** The one-file preview has inline code and no neighbours, so it drops the tags that expect them. */
+function alone(): Plugin {
+  return {
+    name: 'duebird-alone',
+    transformIndexHtml: {
+      order: 'pre',
+      handler: (html) =>
+        html
+          .replace(/<meta[^>]*http-equiv="Content-Security-Policy"[^>]*>/, '')
+          .replace(
+            '</title>',
+            '</title><meta name="claude:search" content="Duebird, a homework planner preview for students. Shows a made-up school week as birds on a wire at dusk, counts the real amount of work, times three sample problems, and says when you are done for tonight." />',
+          )
+          .replace(/<link[^>]*rel="(?:manifest|icon|apple-touch-icon)"[^>]*>/g, ''),
+    },
+  };
+}
+
 // Relative asset paths, so the build works from any folder: GitHub Pages, a USB stick, a school server.
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   base: './',
-  plugins: [offline()],
+  publicDir: mode === 'preview' ? false : 'public',
+  plugins: mode === 'preview' ? [alone(), viteSingleFile()] : [offline()],
   build: { target: 'es2022' },
   test: { include: ['test/**/*.test.ts'], environment: 'node' },
-});
+}));
