@@ -42,7 +42,7 @@ const N = `\\d{1,4}(?:\\.\\d{1,3})?[a-z]?(?![a-z\\d%])${NOT_A_LABEL}`;
 const MARK = '(?:#|q(?=\\d))?';
 const RANGE = `${N}(?:\\s*(?:${DASH}|to|through|thru)\\s*${MARK}(?:${N}|[a-z]\\b))?`;
 const EVERY =
-  '(?:odds?|evens?|odd only|even only|all\\b|every (?:other|2nd|second|3rd|third|4th|fourth|5th|fifth)|eoo|multiples of \\d{1,2})';
+  '(?:odds?|evens?|odd only|even only|all\\b|every other (?:odd|even)|every (?:other|2nd|second|3rd|third|4th|fourth|5th|fifth)|eoo|mult(?:iples|s)?\\.? of \\d{1,2})';
 const ONE = `${MARK}\\s*${RANGE}(?:\\s*\\(?,?\\s*(?:the\\s+)?${EVERY}\\)?)?`;
 const LIST = `${ONE}(?:\\s*(?:,|;|&|\\band\\b|\\+)\\s*(?:and\\s+)?${ONE})*`;
 const SKIP = `(?:\\s*[,;(]?\\s*(?:skip|except|omit|not|but not|excluding|minus)(?:\\s+for)?\\s*(${LIST})\\)?)?`;
@@ -74,9 +74,15 @@ interface Part {
 function step(word: string): (n: number, first: number) => boolean {
   const w = word.toLowerCase();
   if (w === 'all') return () => true;
+  const alternate = /every other (odd|even)/.exec(w)?.[1];
+  if (alternate) {
+    const parity = alternate === 'odd' ? 1 : 0;
+    return (n, first) =>
+      n % 2 === parity && (n - (first % 2 === parity ? first : first + 1)) % 4 === 0;
+  }
   if (w.startsWith('odd')) return (n) => n % 2 === 1;
   if (w.startsWith('even')) return (n) => n % 2 === 0;
-  const multiple = /multiples of (\d+)/.exec(w);
+  const multiple = /mult\w*\.? of (\d+)/.exec(w);
   if (multiple) return (n) => n % Math.max(1, Number(multiple[1])) === 0;
   if (w === 'eoo') return (n, first) => (n - first) % 4 === 0;
   const by = /third|3rd/.test(w) ? 3 : /fourth|4th/.test(w) ? 4 : /fifth|5th/.test(w) ? 5 : 2;
@@ -164,6 +170,7 @@ function listAfter(
   let out: Counted | null = null;
   const sections: string[] = [];
   for (const m of text.matchAll(re)) {
+    if (unitKind === 'page' && /\b(?:odds?|evens?)\b/i.test(m[1] ?? '')) continue;
     const got = expandList(m[1] ?? '');
     if (!got) continue;
     // "no calculator until #20", "see #4": a mention, not more work.
@@ -214,13 +221,22 @@ function listAfter(
   return out;
 }
 
+const PLACE =
+  /(?:\b(?:chapters?|ch|chap|units?|sections?|sec|lessons?|modules?|weeks?|parts?|acts?|scenes?|topics?|periods?|grade|level|book|vol|volume|p|pg|page|day|set|packet|worksheet|ws|hw|homework|quiz|test|lab)\b\.?\s*|[\d.]|[-–]\s*)$/i;
+
 function countOf(
   text: string,
   nouns: string,
   unitKind: UnitKind,
   label: (n: number) => string,
 ): Counted | null {
-  const m = new RegExp(`\\b${COUNT}\\s+(?:[a-z-]+\\s+){0,2}?(?:${nouns})\\b`, 'i').exec(text);
+  const m =
+    // "terms (25)"
+    new RegExp(`\\b(?:${nouns})\\s*\\((\\d{1,3})\\)`, 'i').exec(text) ??
+    // "20 practice problems", but in "ch 7 terms" and "unit 3 FRQ" the number says where, not how many
+    [
+      ...text.matchAll(new RegExp(`\\b${COUNT}\\s+(?:[a-z-]+\\s+){0,2}?(?:${nouns})\\b`, 'gi')),
+    ].find((x) => !PLACE.test(text.slice(0, x.index)));
   const n = m ? toCount(m[1]) : 0;
   if (!m || !(n >= 1)) return null;
   return {
@@ -244,6 +260,7 @@ function problems(text: string): Counted | null {
       ? { ...c, unitKind: 'question' }
       : c;
   return (
+    sequence(text) ??
     asQuestion(listAfter(text, PROBLEM_LEAD, 'problem', (l) => l)) ??
     // "p. 214 1-29 odd" and "1-29 odd" on its own
     listAfter(text, `\\b(?:p|pg|page)\\.?\\s*\\d{1,4}\\s*[:,]?\\s+(?=\\d)`, 'problem', (l) => l) ??
@@ -253,11 +270,30 @@ function problems(text: string): Counted | null {
   );
 }
 
+/** "5, 7, 9, ..., 25" */
+function sequence(text: string): Counted | null {
+  const m =
+    /(?<![\d.])(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(?:(\d{1,3})\s*,\s*)?(?:\.{2,}|…)\s*,?\s*(\d{1,3})(?![\d.])/.exec(
+      text,
+    );
+  if (!m) return null;
+  const [a, b, last] = [Number(m[1]), Number(m[2]), Number(m[4])];
+  const by = b - a;
+  if (by < 1 || last <= b || (m[3] && Number(m[3]) !== b + by)) return null;
+  const units: string[] = [];
+  for (let n = a; n <= last; n += by) units.push(String(n));
+  return { unitKind: 'problem', units, start: m.index, end: m.index + m[0].length };
+}
+
+const PAGES_BEFORE = /\b(?:pp|pgs?|pages?|p)\b\.?\s*$/i;
+
 function bareStepped(text: string): Counted | null {
   for (const m of text.matchAll(new RegExp(`(?<![\\d.])${LIST}`, 'gi'))) {
     // "1-29 odd" can only be problems. A bare "1-29" could be anything.
     if (!new RegExp(`${DASH}|\\bto\\b`).test(m[0])) continue;
     if (!/\b(?:odds?|evens?|every|eoo|multiples)\b/i.test(m[0])) continue;
+    // "pg 45-46 evens" is the even problems on two pages. Nobody can tell how many that is.
+    if (PAGES_BEFORE.test(text.slice(0, m.index))) continue;
     const got = expandList(m[0]);
     if (!got) continue;
     return {
@@ -333,7 +369,7 @@ const KINDS: [Kind, RegExp][] = [
   ],
   [
     'problems',
-    /\b(problems?|worksheet|ws|exercises|problem set|pset|homework set|hw|homework|practice|equations?|questions)\b/i,
+    /\b(problems?|worksheet|ws|exercises|problem set|pset|homework set|hw|homework|practice|equations?|questions|odds|evens|frqs?|mcqs?|corrections)\b/i,
   ],
   ['read', /\b(read|reading|annotate|chapters?|novel)\b/i],
   ['watch', /\b(watch|video|edpuzzle|lecture)\b/i],

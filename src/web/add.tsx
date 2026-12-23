@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import type { SourceId, State } from '../core/model.ts';
 import { campusDataUrl } from '../core/read/campus.ts';
+import { decode } from '../core/read/decode.ts';
 import { type Page, readAnything } from '../core/read/index.ts';
 import { dateOf, sayDue, timeOf, type Wall } from '../core/time.ts';
 import { update } from './db.ts';
@@ -48,7 +49,7 @@ export function AddView({ state, now }: { state: State; now: Wall }) {
       toast('That file is too big to be a homework list.');
       return;
     }
-    read(await f.text());
+    read(decode(new Uint8Array(await f.arrayBuffer())));
   };
   return (
     <main class="paper top">

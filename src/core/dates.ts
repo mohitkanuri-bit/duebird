@@ -63,6 +63,9 @@ function readTime(text: string, from: number): { time: string; end: number } | n
   } else {
     h = Number(m[4]);
     min = Number(m[5]);
+    // Nobody collects homework at 3:00 at night, and "11:59" is the last minute of the day.
+    const plain = !m[4]?.startsWith('0');
+    if (plain && ((h >= 1 && h <= 6) || (h === 11 && min === 59))) h += 12;
   }
   return {
     time: `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`,
@@ -106,6 +109,35 @@ function find(text: string, ctx: DateContext): Hit | null {
     const w = (m[1] ?? 'tom').toLowerCase();
     const n = w === 'yesterday' ? -1 : w === 'today' || w === 'tonight' ? 0 : 1;
     add(m, addDays(today, n), true);
+  }
+  // Language teachers write it in their language.
+  m = /(?:\b(?:pour|para|f[uü]r)\s+)?(?<![\p{L}])(?:demain|ma[nñ]ana|morgen)(?![\p{L}])/iu.exec(
+    text,
+  );
+  if (m) add(m, addDays(today, 1), true);
+  // "due in 3 days", "test in two weeks"
+  m = new RegExp(
+    `(?:\\bdue\\b[: ]*)?\\bin (\\d{1,2}|an?|${Object.keys(COUNTS).join('|')}) (day|week)s?\\b(?!['’])`,
+    'i',
+  ).exec(text);
+  if (m) {
+    const n = COUNTS[(m[1] ?? '').toLowerCase()] ?? Number(m[1]);
+    add(m, addDays(today, n * (m[2]?.toLowerCase() === 'week' ? 7 : 1)), true);
+  }
+  // The school week ends on Friday.
+  m = re('(?:the +)?\\bend of (?:the |this )?week\\b').exec(text);
+  if (m) add(m, addDays(today, (5 - weekday(today) + 7) % 7), true);
+  // "due the 21st", but not "for 3rd period"
+  m =
+    /\b(?:due|by|on|for|until|before)\b[: ]*(?:the +)?(\d{1,2})(?:st|nd|rd|th)\b(?=\s*(?:$|[,.;!)]|at\b|by\b|@|\d{1,2}(?::\d\d)?\s*[ap]m|in class\b))/i.exec(
+      text,
+    );
+  if (m) add(m, nextDayOfMonth(Number(m[1]), today), true);
+  // "due Th", "due F": only after "due" or "by", only in capitals, only at the end
+  m = /\b(?:due|Due|DUE|by|By)\b[: ]*(M|Tu|T|W|Th|R|F)\b(?=\s*(?:$|[,.;!)]|at\b|@|\d))/.exec(text);
+  if (m) {
+    const want = { M: 1, T: 2, Tu: 2, W: 3, Th: 4, R: 4, F: 5 }[m[1] ?? ''] ?? 5;
+    add(m, addDays(today, weekdayGap(want, today, ctx)), true);
   }
   m = re('\\b(\\d{4})-(\\d{2})-(\\d{2})\\b').exec(text);
   if (m) {
@@ -156,7 +188,10 @@ function find(text: string, ctx: DateContext): Hit | null {
   if (hits.length === 0) {
     const days = [
       ...text.matchAll(
-        new RegExp(`${LEAD}\\b(next +|this +)?(${DAY_FULL}|${DAY_SHORT})(s)?\\b\\.?`, 'gi'),
+        new RegExp(
+          `${LEAD}\\b(next +|this +)?(${DAY_FULL}|${DAY_SHORT})(?:['’]s|(s))?\\b\\.?`,
+          'gi',
+        ),
       ),
     ].filter((d) => {
       const led = /^(?:due|by|on|for|until|before|next|this)\b/i.test(d[0]);
@@ -190,6 +225,30 @@ function find(text: string, ctx: DateContext): Hit | null {
   }
   hits.sort((a, b) => a.start - b.start || b.end - a.end);
   return hits[0] ?? null;
+}
+
+const COUNTS: Record<string, number> = {
+  a: 1,
+  an: 1,
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  ten: 10,
+};
+
+function nextDayOfMonth(day: number, today: string): string | null {
+  const [y = 0, mo = 1] = today.split('-').map(Number);
+  for (let i = 0; i < 3; i++) {
+    const at = [y + Math.floor((mo - 1 + i) / 12), ((mo - 1 + i) % 12) + 1] as const;
+    if (!isRealDate(at[0], at[1], day)) continue;
+    const date = isoDate(at[0], at[1], day);
+    if (date >= today) return date;
+  }
+  return null;
 }
 
 /** Days from today to a weekday. */
@@ -244,6 +303,15 @@ function findIn(text: string, ctx: DateContext): FoundDate | null {
     return { due, start: m.index, end: t.end, relative: true, unsure: false };
   }
   const { date, ...rest } = hit;
+  const part = /^\s+(night|evening|morning)\b/i.exec(text.slice(hit.end));
+  if (part) {
+    const end = hit.end + part[0].length;
+    const clock = readTime(text, end);
+    if (clock) return { ...rest, end: clock.end, due: { date, time: clock.time } };
+    // In the morning is when school starts, which is what no time means already.
+    const late = !/morning/i.test(part[1] ?? '');
+    return { ...rest, end, due: { date, ...(late ? { time: '23:59' } : {}) } };
+  }
   const t = readTime(text, hit.end);
   if (t) return { ...rest, end: t.end, due: { date, time: t.time } };
   // "at 11:40 on Friday"
@@ -262,6 +330,6 @@ export function withoutDate(text: string, found: FoundDate): string {
     .replace(/\(\s*\)|\[\s*\]/g, ' ')
     .replace(/\b(due|is due|by|on)\s*[:,]?\s*$/i, ' ')
     .replace(/\s+/g, ' ')
-    .replace(/^[\s,;:|–—-]+|[\s,;:|–—-]+$/g, '')
+    .replace(/^[\s,;:|–—-]+|[\s,;:|!–—-]+$/g, '')
     .trim();
 }
